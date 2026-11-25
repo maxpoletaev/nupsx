@@ -3,6 +3,7 @@ const bits = @import("bits.zig");
 const fifo = @import("fifo.zig");
 const adpcm = @import("adpcm.zig");
 const mem = @import("mem.zig");
+const state = @import("state.zig");
 
 const Interrupt = mem.Interrupt;
 
@@ -524,6 +525,40 @@ pub const SPU = struct {
 
     pub fn deinit(self: *@This()) void {
         self.allocator.destroy(self);
+    }
+
+    pub fn saveState(self: *const @This(), w: *state.Writer) void {
+        w.write(self.ram);
+        w.write(self.voices);
+        w.write(self.reverb);
+        w.write(self.data_addr);
+        w.write(self.data_ctrl);
+        w.write(self.data_addr_internal);
+        w.write(self.irq_addr);
+        w.write(self.spucnt);
+        w.write(self.spustat);
+        w.write(self.capture_pos);
+        w.write(self.capture_irq_pos);
+        w.write(self.vol_main_l);
+        w.write(self.vol_main_r);
+        w.write(self.stub_data);
+    }
+
+    pub fn loadState(self: *@This(), r: *state.Reader) void {
+        r.read(&self.ram);
+        r.read(&self.voices);
+        r.read(&self.reverb);
+        r.read(&self.data_addr);
+        r.read(&self.data_ctrl);
+        r.read(&self.data_addr_internal);
+        r.read(&self.irq_addr);
+        r.read(&self.spucnt);
+        r.read(&self.spustat);
+        r.read(&self.capture_pos);
+        r.read(&self.capture_irq_pos);
+        r.read(&self.vol_main_l);
+        r.read(&self.vol_main_r);
+        r.read(&self.stub_data);
     }
 
     fn loadAdpcmBlock(self: *@This(), voice_i: u8) void {

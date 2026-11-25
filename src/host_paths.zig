@@ -6,11 +6,13 @@ const log = std.log.scoped(.paths);
 const app_dir_name = ".nupsx";
 const config_file_name = "nupsx.conf";
 const memcard_file_name = "memcard.mcd";
+const resume_dir_name = "resume";
 
 pub var home_path: []const u8 = undefined;
 pub var app_root: []const u8 = undefined;
 pub var config_path: []const u8 = undefined;
 pub var default_memcard_path: []const u8 = undefined;
+pub var resume_dir: []const u8 = undefined;
 
 var context: ?struct {
     allocator: std.mem.Allocator,
@@ -26,6 +28,7 @@ pub fn init(allocator: std.mem.Allocator, io: std.Io, environ: *const std.proces
     app_root = join(allocator, home_path, app_dir_name);
     config_path = join(allocator, app_root, config_file_name);
     default_memcard_path = join(allocator, app_root, memcard_file_name);
+    resume_dir = join(allocator, app_root, resume_dir_name);
 
     const root_dir = openOrCreateDir(io, app_root) catch |err| dir: {
         log.warn("failed to open {s}: {}, falling back to the working directory", .{ app_root, err });
@@ -43,6 +46,7 @@ pub fn init(allocator: std.mem.Allocator, io: std.Io, environ: *const std.proces
 pub fn deinit(io: std.Io) void {
     const ctx = context.?;
     ctx.root_dir.close(io);
+    ctx.allocator.free(resume_dir);
     ctx.allocator.free(default_memcard_path);
     ctx.allocator.free(config_path);
     ctx.allocator.free(app_root);

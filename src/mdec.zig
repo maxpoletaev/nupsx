@@ -1,4 +1,5 @@
 const std = @import("std");
+const state = @import("state.zig");
 
 const log = std.log.scoped(.mdec);
 
@@ -112,6 +113,46 @@ pub const MDEC = struct {
         self.in_buf.deinit(self.allocator);
         self.out_buf.deinit(self.allocator);
         self.allocator.destroy(self);
+    }
+
+    pub fn saveState(self: *const @This(), w: *state.Writer) void {
+        w.write(self.status);
+        w.write(self.dma_in_enable);
+        w.write(self.dma_out_enable);
+        w.write(self.cmd_state);
+        w.write(self.param_word_idx);
+        w.write(self.quant_color);
+        w.write(self.iq_y);
+        w.write(self.iq_uv);
+        w.write(self.scale_table);
+        w.writeSlice(self.in_buf.items);
+        w.write(self.src_pos);
+        w.write(self.crblk);
+        w.write(self.cbblk);
+        w.write(self.yblk);
+        w.writeSlice(self.out_buf.items);
+        w.write(self.out_pos);
+        w.write(self.read_part);
+    }
+
+    pub fn loadState(self: *@This(), r: *state.Reader) void {
+        r.read(&self.status);
+        r.read(&self.dma_in_enable);
+        r.read(&self.dma_out_enable);
+        r.read(&self.cmd_state);
+        r.read(&self.param_word_idx);
+        r.read(&self.quant_color);
+        r.read(&self.iq_y);
+        r.read(&self.iq_uv);
+        r.read(&self.scale_table);
+        r.readArrayList(self.allocator, &self.in_buf, 1024 * 1024);
+        r.read(&self.src_pos);
+        r.read(&self.crblk);
+        r.read(&self.cbblk);
+        r.read(&self.yblk);
+        r.readArrayList(self.allocator, &self.out_buf, 1024 * 1024);
+        r.read(&self.out_pos);
+        r.read(&self.read_part);
     }
 
     pub fn read(self: *@This(), comptime T: type, addr: u32) T {

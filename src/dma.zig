@@ -1,6 +1,7 @@
 const std = @import("std");
 const mem = @import("mem.zig");
 const bits = @import("bits.zig");
+const state = @import("state.zig");
 
 const Bus = mem.Bus;
 const Interrupt = mem.Interrupt;
@@ -134,6 +135,18 @@ pub const DMA = struct {
 
     pub fn deinit(self: *@This()) void {
         self.allocator.destroy(self);
+    }
+
+    pub fn saveState(self: *const @This(), w: *state.Writer) void {
+        w.write(self.dpcr);
+        w.write(self.dicr);
+        w.write(self.channels);
+    }
+
+    pub fn loadState(self: *@This(), r: *state.Reader) void {
+        r.read(&self.dpcr);
+        r.read(&self.dicr);
+        r.read(&self.channels);
     }
 
     pub fn read(self: *@This(), comptime T: type, addr: u32) T {

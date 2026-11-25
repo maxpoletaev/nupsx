@@ -20,7 +20,7 @@ const default_font = assets.departure_mono_otf;
 const default_font_size = 18.0;
 const window_title = "nuPSX";
 const window_width = 600;
-const window_height = 600;
+const window_height = 640;
 const gl_version = .{ 4, 1 };
 const gl = zopengl.bindings;
 
@@ -53,6 +53,7 @@ game: PathInput = .{},
 memcard: PathInput = .{},
 
 settings: Settings,
+auto_resume: bool = true,
 debug: bool = false,
 
 error_message: ?[:0]const u8 = null,
@@ -161,6 +162,7 @@ pub fn run(self: *@This()) ?Args {
                 .upscale = self.settings.values.upscale,
                 .renderer = self.settings.values.renderer,
                 .pgxp = self.settings.values.pgxp,
+                .no_resume = !self.auto_resume,
             };
         }
     }
@@ -177,6 +179,7 @@ fn loadConfig(self: *@This()) void {
     if (self.config.get("game")) |path| self.game.set(path);
     if (self.config.get("memcard")) |path| self.memcard.set(path);
     if (self.config.get("current_dir")) |path| self.browser.setCurrentDir(path);
+    if (self.config.getBool("auto_resume")) |enabled| self.auto_resume = enabled;
     self.settings.load();
 }
 
@@ -185,6 +188,7 @@ fn saveConfig(self: *@This()) void {
     self.config.set("game", self.game.path());
     self.config.set("memcard", self.memcard.path());
     self.config.set("current_dir", self.browser.currentDir());
+    self.config.setBool("auto_resume", self.auto_resume);
     self.settings.apply();
     self.config.saveConfig();
 }
@@ -312,6 +316,11 @@ fn update(self: *@This()) bool {
         }
 
         zgui.separator();
+        zgui.dummy(.{ .w = 0, .h = 10 });
+
+        // auto-resume
+        _ = zgui.checkbox("Auto-Save & Resume", .{ .v = &self.auto_resume });
+        hint("Preserve game state on exit and restore on next launch");
         zgui.dummy(.{ .w = 0, .h = 10 });
 
         // debugger

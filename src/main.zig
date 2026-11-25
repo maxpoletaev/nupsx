@@ -22,6 +22,7 @@ const UI = @import("ui.zig").UI;
 const exe = @import("exe.zig");
 const LauncherUI = @import("launcher/LauncherUI.zig");
 const host_paths = @import("host_paths.zig");
+const state = @import("state.zig");
 const renderer_mod = @import("renderer.zig");
 const SoftwareRenderer = @import("renderer_sw.zig").SoftwareRenderer;
 const ThreadedRenderer = @import("renderer_sw.zig").ThreadedRenderer;
@@ -206,6 +207,13 @@ fn getArgs(allocator: std.mem.Allocator, io: std.Io, proc_args: std.process.Args
     }
 }
 
+fn getResumePath(allocator: std.mem.Allocator, args: Args) ?[]const u8 {
+    if (args.no_resume) return null;
+    if (args.cd_image_path.len != 0) return state.buildResumePath(allocator, host_paths.resume_dir, args.cd_image_path);
+    if (args.exe_path.len != 0) return state.buildResumePath(allocator, host_paths.resume_dir, args.exe_path);
+    return null;
+}
+
 pub fn main(init: std.process.Init) !void {
     const allocator = init.gpa;
     const io = init.io;
@@ -323,9 +331,15 @@ pub fn main(init: std.process.Init) !void {
         try exe.loadExe(allocator, io, path, cpu, bus);
     }
 
+    const resume_path = getResumePath(allocator, args);
+    defer if (resume_path) |p| allocator.free(p);
+
     if (args.debug) {
         const debug_ui = DebugUI.init(allocator, cpu, bus);
         defer debug_ui.deinit();
+
+        // load/save needs opengl to be initialized for proper vram sync
+        if (resume_path) |p| _ = state.loadFromFile(io, p, bus);
 
         while (debug_ui.is_running) {
             if (debug_ui.cpu_view.paused and !debug_ui.cpu_view.step_requested) {
@@ -349,9 +363,14 @@ pub fn main(init: std.process.Init) !void {
                 }
             }
         }
+
+        if (resume_path) |p| state.saveToFile(allocator, io, p, bus);
     } else {
         const ui = UI.init(allocator, io, gpu, sio0);
         defer ui.deinit();
+
+        // load/save needs opengl to be initialized for proper vram sync
+        if (resume_path) |p| _ = state.loadFromFile(io, p, bus);
 
         ui.setMuteCallback(Audio.muteToggleCallback, audio);
         if (args.no_shader) ui.setNtscShaderEnabled(!args.no_shader);
@@ -374,5 +393,7 @@ pub fn main(init: std.process.Init) !void {
                 ui.update();
             }
         }
+
+        if (resume_path) |p| state.saveToFile(allocator, io, p, bus);
     }
 }

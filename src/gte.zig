@@ -1,5 +1,6 @@
 const std = @import("std");
 const bits = @import("bits.zig");
+const state = @import("state.zig");
 const VertexCache = @import("pgxp.zig").VertexCache;
 
 const log = std.log.scoped(.gte);
@@ -156,6 +157,59 @@ pub const GTE = struct {
         var gte = std.mem.zeroes(GTE);
         gte.pgxp_cache = pgxp_cache;
         return gte;
+    }
+
+    pub fn saveState(self: *const @This(), w: *state.Writer) void {
+        w.write(self.v);
+        w.write(self.rgbc);
+        w.write(self.otz);
+        w.write(self.ir);
+        w.write(self.sxy);
+        w.write(self.sz);
+        w.write(self.rgb);
+        w.write(self.res1);
+        w.write(self.mac);
+        w.write(self.lzcs);
+        w.write(self.rotation);
+        w.write(self.translation);
+        w.write(self.light);
+        w.write(self.background);
+        w.write(self.color);
+        w.write(self.far_color);
+        w.write(self.screen_offset);
+        w.write(self.proj_dist);
+        w.write(self.dqa);
+        w.write(self.dqb);
+        w.write(self.zsf3);
+        w.write(self.zsf4);
+        w.write(self.flag);
+    }
+
+    pub fn loadState(self: *@This(), r: *state.Reader) void {
+        r.read(&self.v);
+        r.read(&self.rgbc);
+        r.read(&self.otz);
+        r.read(&self.ir);
+        r.read(&self.sxy);
+        r.read(&self.sz);
+        r.read(&self.rgb);
+        r.read(&self.res1);
+        r.read(&self.mac);
+        r.read(&self.lzcs);
+        r.read(&self.rotation);
+        r.read(&self.translation);
+        r.read(&self.light);
+        r.read(&self.background);
+        r.read(&self.color);
+        r.read(&self.far_color);
+        r.read(&self.screen_offset);
+        r.read(&self.proj_dist);
+        r.read(&self.dqa);
+        r.read(&self.dqb);
+        r.read(&self.zsf3);
+        r.read(&self.zsf4);
+        r.read(&self.flag);
+        if (self.pgxp_cache) |cache| cache.clear();
     }
 
     // =========================================================================

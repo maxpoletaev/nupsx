@@ -4,6 +4,7 @@ const mem = @import("mem.zig");
 const cue = @import("cue.zig");
 const fifo = @import("fifo.zig");
 const xa_mod = @import("cdrom_xa.zig");
+const state = @import("state.zig");
 
 const Interrupt = mem.Interrupt;
 const clamp = std.math.clamp;
@@ -494,6 +495,98 @@ pub const CDROM = struct {
 
     pub fn insertDisc(self: *@This(), disc: *Disc) void {
         self.disc = disc;
+    }
+
+    pub fn saveState(self: *const @This(), w: *state.Writer) void {
+        w.write(self.addr);
+        w.write(self.stat);
+        w.write(self.mode);
+        w.write(self.req);
+        w.write(self.mute);
+        w.write(self.cmd);
+        w.write(self.cmd_state);
+        w.write(self.pending_cmd);
+        w.write(self.cmd_delay);
+        w.writeStaticFifo(self.pending_params);
+        w.writeStaticFifo(self.cmd_params);
+        w.writeStaticFifo(self.results);
+        w.write(self.seekloc);
+        w.writeStaticFifo(self.audio_buffer.*);
+
+        if (self.data_buffer) |buf| {
+            if (self.disc) |disc| {
+                const offset: u64 = @intFromPtr(buf.ptr) - @intFromPtr(disc.data.ptr);
+                w.write(true);
+                w.write(offset);
+                w.write(@as(u64, buf.len));
+            } else {
+                w.write(false);
+            }
+        } else {
+            w.write(false);
+        }
+
+        w.write(self.data_pos);
+        w.write(self.last_sector_header);
+        w.write(self.read_state);
+        w.write(self.read_delay);
+        self.xa.saveState(w);
+        w.write(self.last_sample);
+        w.write(self.volume);
+        w.write(self.volume_pending);
+        w.write(self.irq_mask);
+        w.write(self.irq_pending);
+        w.write(if (self.disc) |d| d.pos else @as(u32, 0));
+    }
+
+    pub fn loadState(self: *@This(), r: *state.Reader) void {
+        r.read(&self.addr);
+        r.read(&self.stat);
+        r.read(&self.mode);
+        r.read(&self.req);
+        r.read(&self.mute);
+        r.read(&self.cmd);
+        r.read(&self.cmd_state);
+        r.read(&self.pending_cmd);
+        r.read(&self.cmd_delay);
+        r.readStaticFifo(&self.pending_params);
+        r.readStaticFifo(&self.cmd_params);
+        r.readStaticFifo(&self.results);
+        r.read(&self.seekloc);
+        r.readStaticFifo(self.audio_buffer);
+
+        if (r.take(bool)) {
+            const offset = r.take(u64);
+            const len = r.take(u64);
+            if (self.disc) |disc| {
+                if (offset <= disc.data.len and len <= disc.data.len - offset) {
+                    const start: usize = @intCast(offset);
+                    const end: usize = @intCast(offset + len);
+                    self.data_buffer = disc.data[start..end];
+                } else {
+                    self.data_buffer = null;
+                    r.fail(state.Error.CorruptData);
+                }
+            } else {
+                self.data_buffer = null;
+                r.fail(state.Error.CorruptData);
+            }
+        } else {
+            self.data_buffer = null;
+        }
+
+        r.read(&self.data_pos);
+        r.read(&self.last_sector_header);
+        r.read(&self.read_state);
+        r.read(&self.read_delay);
+        self.xa.loadState(r);
+        r.read(&self.last_sample);
+        r.read(&self.volume);
+        r.read(&self.volume_pending);
+        r.read(&self.irq_mask);
+        r.read(&self.irq_pending);
+        const disc_pos = r.take(u32);
+        if (self.disc) |d| d.pos = disc_pos;
     }
 
     // =========================================================================

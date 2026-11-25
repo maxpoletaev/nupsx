@@ -1,5 +1,6 @@
 const std = @import("std");
 const adpcm = @import("adpcm.zig");
+const state = @import("state.zig");
 const Disc = @import("cdrom.zig").Disc;
 
 const xa_stereo_samples = 2016;
@@ -82,6 +83,52 @@ pub const XaState = struct {
         self.phase = 0;
         self.prev_left = .{ 0, 0 };
         self.prev_right = .{ 0, 0 };
+    }
+
+    pub fn saveState(self: *const @This(), w: *state.Writer) void {
+        w.write(self.active);
+        w.write(self.lba);
+        w.write(self.xa_adpcm_enabled);
+        w.write(self.filter_enabled);
+        w.write(self.filter_file);
+        w.write(self.filter_channel);
+        w.write(self.file);
+        w.write(self.channel);
+        w.write(self.sample_rate);
+        w.write(self.stereo);
+        w.write(self.bits_per_sample);
+        w.write(self.emphasis);
+        w.write(@as(u32, @intCast(self.decoded_samples)));
+        w.write(@as(u32, @intCast(self.sample_index)));
+        w.write(self.phase);
+        w.write(self.prev_left);
+        w.write(self.prev_right);
+        w.write(self.left_buf);
+        w.write(self.right_buf);
+        w.write(self.mono_buf);
+    }
+
+    pub fn loadState(self: *@This(), r: *state.Reader) void {
+        r.read(&self.active);
+        r.read(&self.lba);
+        r.read(&self.xa_adpcm_enabled);
+        r.read(&self.filter_enabled);
+        r.read(&self.filter_file);
+        r.read(&self.filter_channel);
+        r.read(&self.file);
+        r.read(&self.channel);
+        r.read(&self.sample_rate);
+        r.read(&self.stereo);
+        r.read(&self.bits_per_sample);
+        r.read(&self.emphasis);
+        self.decoded_samples = r.take(u32);
+        self.sample_index = r.take(u32);
+        r.read(&self.phase);
+        r.read(&self.prev_left);
+        r.read(&self.prev_right);
+        r.read(&self.left_buf);
+        r.read(&self.right_buf);
+        r.read(&self.mono_buf);
     }
 
     pub fn beginAt(self: *@This(), lba: u32) void {

@@ -1,6 +1,7 @@
 const std = @import("std");
 const bits = @import("bits.zig");
 const mem = @import("mem.zig");
+const state = @import("state.zig");
 
 const Interrupt = mem.Interrupt;
 
@@ -198,6 +199,32 @@ pub const Timers = struct {
 
     pub fn deinit(self: *@This()) void {
         self.allocator.destroy(self);
+    }
+
+    pub fn saveState(self: *const @This(), w: *state.Writer) void {
+        for (self.timers) |t| {
+            w.write(t.mode);
+            w.write(t.current);
+            w.write(t.target);
+            w.write(t.paused);
+            w.write(t.supress_irq);
+        }
+        w.write(self.div8_counter);
+        w.write(self.in_hblank);
+        w.write(self.in_vblank);
+    }
+
+    pub fn loadState(self: *@This(), r: *state.Reader) void {
+        for (&self.timers) |*t| {
+            r.read(&t.mode);
+            r.read(&t.current);
+            r.read(&t.target);
+            r.read(&t.paused);
+            r.read(&t.supress_irq);
+        }
+        r.read(&self.div8_counter);
+        r.read(&self.in_hblank);
+        r.read(&self.in_vblank);
     }
 
     pub fn read(self: *@This(), comptime T: type, addr: u32) T {

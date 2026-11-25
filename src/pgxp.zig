@@ -21,6 +21,10 @@ pub const VertexCache = struct {
         self.allocator.destroy(self);
     }
 
+    pub fn clear(self: *@This()) void {
+        @memset(self.entries, empty);
+    }
+
     inline fn index(x: i32, y: i32) usize {
         const ix: u11 = @truncate(@as(u32, @bitCast(x +% 1024)));
         const iy: u11 = @truncate(@as(u32, @bitCast(y +% 1024)));

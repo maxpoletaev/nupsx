@@ -1,6 +1,7 @@
 const std = @import("std");
 const mem = @import("mem.zig");
 const bits = @import("bits.zig");
+const state = @import("state.zig");
 const GTE = @import("gte.zig").GTE;
 const VertexCache = @import("pgxp.zig").VertexCache;
 const options = @import("build_options");
@@ -434,6 +435,50 @@ pub const CPU = struct {
     pub fn reset(self: *@This()) void {
         self.pc = cpu_reset_addr;
         self.next_pc = self.pc + 4;
+    }
+
+    pub fn invalidateAllBlocks(self: *@This()) void {
+        @memset(self.cached_blocks, null);
+        self.block_allocator.reset();
+    }
+
+    pub fn saveState(self: *const @This(), w: *state.Writer) void {
+        w.write(self.pc);
+        w.write(self.next_pc);
+        w.write(self.gpr);
+        w.write(self.cop0.r);
+        w.write(self.cop0.depth);
+        w.write(self.instr_addr);
+        w.write(self.delay_load);
+        w.write(self.delay_load_next);
+        w.write(self.branch_taken);
+        w.write(self.in_delay_slot);
+        w.write(self.in_exception);
+        w.write(self.in_branch);
+        w.write(self.cycles);
+        w.write(self.lo);
+        w.write(self.hi);
+        self.gte.saveState(w);
+    }
+
+    pub fn loadState(self: *@This(), r: *state.Reader) void {
+        r.read(&self.pc);
+        r.read(&self.next_pc);
+        r.read(&self.gpr);
+        r.read(&self.cop0.r);
+        r.read(&self.cop0.depth);
+        r.read(&self.instr_addr);
+        r.read(&self.delay_load);
+        r.read(&self.delay_load_next);
+        r.read(&self.branch_taken);
+        r.read(&self.in_delay_slot);
+        r.read(&self.in_exception);
+        r.read(&self.in_branch);
+        r.read(&self.cycles);
+        r.read(&self.lo);
+        r.read(&self.hi);
+        self.instr = std.mem.zeroes(CachedInstr);
+        self.gte.loadState(r);
     }
 
     fn unhandled(self: *@This(), instr: *const DecodedInstr) void {

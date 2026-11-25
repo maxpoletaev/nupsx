@@ -21,6 +21,7 @@ const help_text = (
     \\  --upscale <n>        Internal resolution scale, 1-8 (default: 1)
     \\  --renderer <name>    Rendering backend: software, threaded, opengl (default: threaded)
     \\  --pgxp               Subpixel vertex precision (opengl renderer only)
+    \\  --no-resume          Start fresh without loading or saving resume state
     \\  -h, --help           Show this help message
 );
 
@@ -51,6 +52,7 @@ pub const Args = struct {
     upscale: u32 = 1,
     renderer: RendererBackend = .threaded,
     pgxp: bool = false,
+    no_resume: bool = false,
 
     pub fn printHelp(io: std.Io) void {
         std.Io.File.stdout().writeStreamingAll(io, help_text) catch {};
@@ -150,6 +152,10 @@ pub const Args = struct {
 
             if (std.mem.eql(u8, arg, "--pgxp")) {
                 args.pgxp = true;
+            }
+
+            if (std.mem.eql(u8, arg, "--no-resume")) {
+                args.no_resume = true;
             }
 
             if (std.mem.eql(u8, arg, "--upscale")) {

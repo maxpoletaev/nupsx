@@ -4,6 +4,7 @@ const consts = @import("consts.zig");
 const renderer = @import("renderer.zig");
 const bits = @import("bits.zig");
 const fifo = @import("fifo.zig");
+const state = @import("state.zig");
 
 const log = std.log.scoped(.gpu);
 
@@ -249,6 +250,90 @@ pub const GPU = struct {
 
     pub fn deinit(self: *@This()) void {
         self.allocator.destroy(self);
+    }
+
+    pub fn saveState(self: *const @This(), w: *state.Writer) void {
+        w.writeBytes(std.mem.sliceAsBytes(self.vram));
+        w.write(self.gpuread);
+        w.write(self.gp0_state);
+        w.writeStaticFifo(self.gp0_fifo);
+        w.write(self.gp0_cmd);
+        w.write(self.gp0_prev_cmd);
+        w.write(self.gp0_blit_x);
+        w.write(self.gp0_blit_y);
+        w.write(self.gp0_draw_mode);
+        w.write(self.gp0_mask_bit);
+        w.write(self.gp0_draw_area_start);
+        w.write(self.gp0_draw_area_end);
+        w.write(self.gp0_draw_offset);
+        w.write(self.gp0_textwin);
+        w.write(self.gp1_display_area_start);
+        w.write(self.gp1_display_range_x);
+        w.write(self.gp1_display_range_y);
+        w.write(self.gp1_display_enable);
+        w.write(self.gp1_dma_direction);
+        w.write(self.gp1_display_mode);
+        w.write(self.interrupt_request);
+        w.write(self.cycle_f);
+        w.write(self.scanline);
+        w.write(self.in_hblank);
+        w.write(self.in_vblank);
+    }
+
+    pub fn loadState(self: *@This(), r: *state.Reader) void {
+        r.readBytes(std.mem.sliceAsBytes(self.vram));
+        r.read(&self.gpuread);
+        r.read(&self.gp0_state);
+        r.readStaticFifo(&self.gp0_fifo);
+        r.read(&self.gp0_cmd);
+        r.read(&self.gp0_prev_cmd);
+        r.read(&self.gp0_blit_x);
+        r.read(&self.gp0_blit_y);
+        r.read(&self.gp0_draw_mode);
+        r.read(&self.gp0_mask_bit);
+        r.read(&self.gp0_draw_area_start);
+        r.read(&self.gp0_draw_area_end);
+        r.read(&self.gp0_draw_offset);
+        r.read(&self.gp0_textwin);
+        r.read(&self.gp1_display_area_start);
+        r.read(&self.gp1_display_range_x);
+        r.read(&self.gp1_display_range_y);
+        r.read(&self.gp1_display_enable);
+        r.read(&self.gp1_dma_direction);
+        r.read(&self.gp1_display_mode);
+        r.read(&self.interrupt_request);
+        r.read(&self.cycle_f);
+        r.read(&self.scanline);
+        r.read(&self.in_hblank);
+        r.read(&self.in_vblank);
+        self.frame_ready = false;
+        self.timing = switch (self.gp1_display_mode.video_mode) {
+            .ntsc => ntsc_timing,
+            .pal => pal_timing,
+        };
+    }
+
+    pub fn syncRendererState(self: *@This()) void {
+        self.renderer.flush();
+        for (0..consts.vram_res_y) |y| {
+            const row = y * consts.vram_res_x;
+            for (0..consts.vram_res_x) |x| {
+                self.renderer.setPixelRaw(@intCast(x), @intCast(y), self.vram[row + x]);
+            }
+        }
+        self.renderer.execute(.setDithering(self.gp0_draw_mode.dithering));
+        self.renderer.execute(.setTransparencyMode(transparencyModeFromInt(self.gp0_draw_mode.semi_transparency)));
+        self.renderer.execute(.setTextureWindow(
+            @as(u16, self.gp0_textwin.mask_x) * 8,
+            @as(u16, self.gp0_textwin.mask_y) * 8,
+            @as(u16, self.gp0_textwin.offset_x) * 8,
+            @as(u16, self.gp0_textwin.offset_y) * 8,
+        ));
+        self.renderer.execute(.setDrawAreaStart(self.gp0_draw_area_start.x, self.gp0_draw_area_start.y));
+        self.renderer.execute(.setDrawAreaEnd(self.gp0_draw_area_end.x, self.gp0_draw_area_end.y));
+        self.renderer.execute(.setDrawOffset(self.gp0_draw_offset.x, self.gp0_draw_offset.y));
+        self.renderer.execute(.setMaskBitSetting(self.gp0_mask_bit.force_mask_bit, self.gp0_mask_bit.check_mask_bit));
+        self.renderer.flush();
     }
 
     pub fn read(self: *@This(), comptime T: type, addr: u32) T {

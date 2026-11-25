@@ -3,6 +3,7 @@ const bits = @import("bits.zig");
 const fifo = @import("fifo.zig");
 const mem = @import("mem.zig");
 const memcard_mod = @import("memcard.zig");
+const state_mod = @import("state.zig");
 
 const Interrupt = mem.Interrupt;
 const MemoryCard = memcard_mod.MemoryCard;
@@ -200,6 +201,71 @@ pub const SIO0 = struct {
 
     pub fn deinit(self: *@This()) void {
         self.allocator.destroy(self);
+    }
+
+    pub fn saveState(self: *const @This(), w: *state_mod.Writer) void {
+        w.write(self.baudrate_reload);
+        w.write(self.mode);
+        w.write(self.stat);
+        w.write(self.ctrl);
+        w.writeStaticFifo(self.rx_data);
+        w.write(self.irq_delay);
+
+        switch (self.state) {
+            .idle => w.write(@as(u8, 0)),
+            .controller => |c| {
+                w.write(@as(u8, 1));
+                w.write(@as(u32, @intCast(c.port)));
+                w.write(c.phase);
+            },
+            .memcard => |m| {
+                w.write(@as(u8, 2));
+                w.write(@as(u32, @intCast(m.port)));
+                w.write(m.command);
+                w.write(m.phase);
+                w.write(m.addr);
+                w.write(@as(u32, @intCast(m.data_idx)));
+                w.write(m.checksum);
+                w.write(m.data);
+                w.write(m.tail_idx);
+                w.write(m.invalid_sector);
+            },
+        }
+    }
+
+    pub fn loadState(self: *@This(), r: *state_mod.Reader) void {
+        r.read(&self.baudrate_reload);
+        r.read(&self.mode);
+        r.read(&self.stat);
+        r.read(&self.ctrl);
+        self.buttons = .{};
+        r.readStaticFifo(&self.rx_data);
+        r.read(&self.irq_delay);
+
+        self.state = switch (r.take(u8)) {
+            0 => .idle,
+            1 => .{ .controller = .{
+                .port = r.take(u32),
+                .phase = r.take(@FieldType(ControllerState, "phase")),
+            } },
+            2 => blk: {
+                var m: MemcardState = undefined;
+                m.port = r.take(u32);
+                r.read(&m.command);
+                r.read(&m.phase);
+                r.read(&m.addr);
+                m.data_idx = r.take(u32);
+                r.read(&m.checksum);
+                r.read(&m.data);
+                r.read(&m.tail_idx);
+                r.read(&m.invalid_sector);
+                break :blk .{ .memcard = m };
+            },
+            else => blk: {
+                r.fail(state_mod.Error.CorruptData);
+                break :blk .idle;
+            },
+        };
     }
 
     pub fn tick(self: *@This(), cpu_cyc: u32) void {

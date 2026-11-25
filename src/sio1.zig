@@ -1,4 +1,5 @@
 const std = @import("std");
+const state = @import("state.zig");
 
 const RegId = opaque {
     const data = 0x0;
@@ -30,6 +31,20 @@ pub const SIO1 = struct {
 
     pub fn deinit(self: *@This()) void {
         self.allocator.destroy(self);
+    }
+
+    pub fn saveState(self: *const @This(), w: *state.Writer) void {
+        w.write(self.mode);
+        w.write(self.ctrl);
+        w.write(self.misc);
+        w.write(self.baud);
+    }
+
+    pub fn loadState(self: *@This(), r: *state.Reader) void {
+        r.read(&self.mode);
+        r.read(&self.ctrl);
+        r.read(&self.misc);
+        r.read(&self.baud);
     }
 
     pub fn read(self: *@This(), comptime T: type, addr: u32) T {
