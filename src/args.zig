@@ -20,9 +20,34 @@ const help_text = (
     \\  --no-shader          Disable the CRT/NTSC shader
     \\  --upscale <n>        Internal resolution scale, 1-8 (default: 1)
     \\  --renderer <name>    Rendering backend: software, threaded, opengl (default: threaded)
-    \\  --pgxp               Subpixel vertex precision (opengl renderer only)
+    \\  --pgxp               PGXP geometry correction (reduces vertex jitter, opengl only)
     \\  --no-resume          Start fresh without loading or saving resume state
     \\  -h, --help           Show this help message
+    \\
+    \\Controls:
+    \\      [ Q ]                    [ O ]
+    \\    _/[ E ]\_       ┆┆       _/[ U ]\_
+    \\   /         \--------------/         \
+    \\  |    [W]    |            |    [I]    |
+    \\  | [A]   [D] |            | [J]   [L] |
+    \\  |    [S]    | SHFT ENTR⟩ |    [K]    |
+    \\  |\_________/--------------\_________/|
+    \\  |       /                    \       |
+    \\  |      /                      \      |
+    \\   \____/                        \____/
+    \\
+    \\  ↑ = W     △ = I     [START]  = Enter
+    \\  ← = A     ◻ = J     [SELECT] = R-Shift
+    \\  ↓ = S     × = K     [L1] = E  [R1] = U
+    \\  → = D     ◯ = L     [L2] = Q  [R2] = O
+    \\
+    \\  External gamepads are supported.
+    \\
+    \\Hotkeys:
+    \\  Ctrl+R / Cmd+R       Reset console
+    \\  M                    Mute / unmute
+    \\  Esc                  Quit
+    \\
 );
 
 pub const Error = error{
