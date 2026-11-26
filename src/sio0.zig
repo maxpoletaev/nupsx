@@ -187,20 +187,28 @@ pub const SIO0 = struct {
 
     pub fn init(allocator: std.mem.Allocator, bus: *mem.Bus, memcard: ?*MemoryCard) *@This() {
         const self = allocator.create(@This()) catch @panic("OOM");
-        self.* = .{
-            .allocator = allocator,
-            .mode = .{},
-            .stat = .{},
-            .ctrl = .{},
-            .rx_data = .empty,
-            .memcard = memcard,
-            .bus = bus,
-        };
+        self.* = undefined;
+        self.allocator = allocator;
+        self.bus = bus;
+        self.memcard = memcard;
+        self.reset();
         return self;
     }
 
     pub fn deinit(self: *@This()) void {
         self.allocator.destroy(self);
+    }
+
+    pub fn reset(self: *@This()) void {
+        self.* = .{
+            .allocator = self.allocator,
+            .mode = .{},
+            .stat = .{},
+            .ctrl = .{},
+            .rx_data = .empty,
+            .memcard = self.memcard,
+            .bus = self.bus,
+        };
     }
 
     pub fn saveState(self: *const @This(), w: *state_mod.Writer) void {

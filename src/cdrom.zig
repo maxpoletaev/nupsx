@@ -451,18 +451,34 @@ pub const CDROM = struct {
 
     pub fn init(allocator: std.mem.Allocator, bus: *mem.Bus) *@This() {
         const self = allocator.create(@This()) catch @panic("OOM");
-
         const audio_buffer = allocator.create(AudioBuffer) catch @panic("OOM");
-        audio_buffer.* = .empty;
+
+        self.* = undefined;
+        self.allocator = allocator;
+        self.bus = bus;
+        self.audio_buffer = audio_buffer;
+        self.disc = null;
+        self.reset();
+        return self;
+    }
+
+    pub fn deinit(self: *@This()) void {
+        self.allocator.destroy(self.audio_buffer);
+        self.allocator.destroy(self);
+    }
+
+    pub fn reset(self: *@This()) void {
+        self.audio_buffer.* = .empty;
+        if (self.disc) |d| d.pos = 0;
 
         self.* = .{
-            .allocator = allocator,
+            .allocator = self.allocator,
             .pending_params = .empty,
             .cmd_params = .empty,
             .results = .empty,
             .irq_mask = std.mem.zeroes(@TypeOf(self.irq_mask)),
             .irq_pending = std.mem.zeroes(@TypeOf(self.irq_pending)),
-            .audio_buffer = audio_buffer,
+            .audio_buffer = self.audio_buffer,
             .data_buffer = null,
             .data_pos = 0,
             .last_sector_header = std.mem.zeroes([8]u8),
@@ -473,11 +489,11 @@ pub const CDROM = struct {
             .cmd_state = .recv_cmd,
             .pending_cmd = null,
             .cmd_delay = 0,
-            .disc = null,
+            .disc = self.disc,
             .mode = .{},
             .mute = false,
             .seekloc = null,
-            .bus = bus,
+            .bus = self.bus,
             .stat = .{},
             .addr = .{},
             .req = .{},
@@ -485,12 +501,6 @@ pub const CDROM = struct {
             .volume = .{},
             .volume_pending = .{},
         };
-        return self;
-    }
-
-    pub fn deinit(self: *@This()) void {
-        self.allocator.destroy(self.audio_buffer);
-        self.allocator.destroy(self);
     }
 
     pub fn insertDisc(self: *@This(), disc: *Disc) void {

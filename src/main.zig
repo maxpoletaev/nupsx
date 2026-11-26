@@ -155,11 +155,6 @@ const Audio = struct {
         self.setMuted(!self.muted);
     }
 
-    pub fn muteToggleCallback(user_data: *anyopaque) void {
-        const self: *@This() = @ptrCast(@alignCast(user_data));
-        self.toggleMuted();
-    }
-
     fn callback(
         device: *zaudio.Device,
         output: ?*anyopaque,
@@ -203,6 +198,26 @@ fn getArgs(allocator: std.mem.Allocator, io: std.Io, proc_args: std.process.Args
         return launcher.run() orelse {
             std.log.info("launcher closed without input", .{});
             std.process.exit(0);
+        };
+    }
+}
+
+fn loadExe(allocator: std.mem.Allocator, io: std.Io, path: []const u8, bus: *Bus) !void {
+    const cpu = bus.dev.cpu;
+    while (cpu.pc != exe.exe_start_addr) {
+        cpu.tickOnce();
+    }
+    std.log.info("loading exe file: {s}", .{path});
+    try exe.loadExe(allocator, io, path, cpu, bus);
+}
+
+fn resetPsx(allocator: std.mem.Allocator, io: std.Io, bus: *Bus, exe_path: []const u8) void {
+    std.log.info("resetting console", .{});
+    bus.reset();
+
+    if (exe_path.len != 0) {
+        loadExe(allocator, io, exe_path, bus) catch |err| {
+            std.log.err("failed to reload exe file: {}", .{err});
         };
     }
 }
@@ -323,12 +338,7 @@ pub fn main(init: std.process.Init) !void {
     defer audio.deinit();
 
     if (args.exe_path.len != 0) {
-        const path = args.exe_path;
-        while (cpu.pc != exe.exe_start_addr) {
-            cpu.tickOnce();
-        }
-        std.log.info("loading exe file: {s}", .{path});
-        try exe.loadExe(allocator, io, path, cpu, bus);
+        try loadExe(allocator, io, args.exe_path, bus);
     }
 
     const resume_path = getResumePath(allocator, args);
@@ -372,7 +382,6 @@ pub fn main(init: std.process.Init) !void {
         // load/save needs opengl to be initialized for proper vram sync
         if (resume_path) |p| _ = state.loadFromFile(io, p, bus);
 
-        ui.setMuteCallback(Audio.muteToggleCallback, audio);
         if (args.no_shader) ui.setNtscShaderEnabled(!args.no_shader);
         if (args.uncapped) ui.setUncapped(true);
 
@@ -391,6 +400,13 @@ pub fn main(init: std.process.Init) !void {
 
             if (gpu.consumeFrameReady()) {
                 ui.update();
+
+                while (ui.consumeHotkey()) |action| {
+                    switch (action) {
+                        .reset => resetPsx(allocator, io, bus, args.exe_path),
+                        .mute_toggle => audio.toggleMuted(),
+                    }
+                }
             }
         }
 

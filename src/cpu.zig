@@ -394,33 +394,14 @@ pub const CPU = struct {
 
         const block_allocator = BlockAllocator.init(allocator, (1 << 27) / @sizeOf(CachedBlock)); // 128 MB worth of blocks
         const cached_blocks = allocator.create([1 << 21]?*CachedBlock) catch @panic("OOM");
-        @memset(cached_blocks, null);
 
-        self.* = .{
-            .mem = memory,
-            .gte = .init(pgxp_cache),
-            .allocator = allocator,
-            .cached_blocks = cached_blocks,
-            .block_allocator = block_allocator,
-            .instr = std.mem.zeroes(CachedInstr),
-            .instr_addr = 0,
-            .gpr = undefined,
-            .cop0 = undefined,
-            .next_pc = 0,
-            .pc = 0,
-            .delay_load = .{},
-            .delay_load_next = .{},
-            .in_branch = false,
-            .in_delay_slot = false,
-            .in_exception = false,
-            .branch_taken = false,
-            .cycles = 0,
-            .lo = 0,
-            .hi = 0,
-        };
-
-        @memset(&self.gpr, 0);
-        @memset(&self.cop0.r, 0);
+        self.* = undefined;
+        self.allocator = allocator;
+        self.mem = memory;
+        self.cached_blocks = cached_blocks;
+        self.block_allocator = block_allocator;
+        self.gte.pgxp_cache = pgxp_cache;
+        self.tty = null;
 
         self.reset();
         return self;
@@ -433,8 +414,24 @@ pub const CPU = struct {
     }
 
     pub fn reset(self: *@This()) void {
+        self.invalidateAllBlocks();
+        self.instr = std.mem.zeroes(CachedInstr);
+        self.instr_addr = 0;
+        @memset(&self.gpr, 0);
+        @memset(&self.cop0.r, 0);
+        self.cop0.depth = 0;
+        self.delay_load = .{};
+        self.delay_load_next = .{};
+        self.branch_taken = false;
+        self.in_delay_slot = false;
+        self.in_exception = false;
+        self.in_branch = false;
+        self.cycles = 0;
+        self.lo = 0;
+        self.hi = 0;
         self.pc = cpu_reset_addr;
         self.next_pc = self.pc + 4;
+        self.gte.reset();
     }
 
     pub fn invalidateAllBlocks(self: *@This()) void {

@@ -502,29 +502,32 @@ pub const SPU = struct {
 
     pub fn init(allocator: std.mem.Allocator, bus: *mem.Bus) *@This() {
         const self = allocator.create(SPU) catch unreachable;
-        self.* = .{
-            .allocator = allocator,
-            .ram = std.mem.zeroes([0x80000]u8),
-            .voices = std.mem.zeroes([24]Voice),
-            .data_addr = 0,
-            .data_ctrl = 0,
-            .data_addr_internal = 0,
-            .irq_addr = 0,
-            .capture_irq_pos = 0,
-            .spucnt = .{},
-            .spustat = .{},
-            .vol_main_l = 0,
-            .vol_main_r = 0,
-            .reverb = .{},
-            .stub_data = std.mem.zeroes([0x400]u16),
-            .capture_pos = 0,
-            .bus = bus,
-        };
+        self.* = undefined;
+        self.allocator = allocator;
+        self.bus = bus;
+        self.reset();
         return self;
     }
 
     pub fn deinit(self: *@This()) void {
         self.allocator.destroy(self);
+    }
+
+    pub fn reset(self: *@This()) void {
+        @memset(&self.ram, 0);
+        self.voices = std.mem.zeroes([24]Voice);
+        self.reverb = .{};
+        self.data_addr = 0;
+        self.data_ctrl = 0;
+        self.data_addr_internal = 0;
+        self.irq_addr = 0;
+        self.spucnt = .{};
+        self.spustat = .{};
+        self.capture_pos = 0;
+        self.capture_irq_pos = 0;
+        self.vol_main_l = 0;
+        self.vol_main_r = 0;
+        self.stub_data = std.mem.zeroes([0x400]u16);
     }
 
     pub fn saveState(self: *const @This(), w: *state.Writer) void {

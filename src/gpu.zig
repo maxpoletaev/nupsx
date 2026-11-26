@@ -230,26 +230,42 @@ pub const GPU = struct {
         pgxp_cache: ?*const VertexCache,
     ) *@This() {
         const self = allocator.create(@This()) catch @panic("OOM");
+        self.* = undefined;
+        self.allocator = allocator;
+        self.renderer = backend;
+        self.pgxp_cache = pgxp_cache;
+        self.vram = vram;
+        self.bus = bus;
 
-        self.* = std.mem.zeroInit(@This(), .{
-            .allocator = allocator,
-            .renderer = backend,
-            .gp0_state = .recv_command,
-            .gp1_dma_direction = .off,
-            .pgxp_cache = pgxp_cache,
-            .vram = vram,
-            .bus = bus,
-        });
-
+        self.resetState();
         self.renderer.start();
         self.renderer.execute(.fill(.{ .r = 8, .g = 8, .b = 8 }));
-        self.reset();
 
         return self;
     }
 
     pub fn deinit(self: *@This()) void {
         self.allocator.destroy(self);
+    }
+
+    fn resetState(self: *@This()) void {
+        self.* = std.mem.zeroInit(@This(), .{
+            .allocator = self.allocator,
+            .renderer = self.renderer,
+            .gp0_state = .recv_command,
+            .gp1_dma_direction = .off,
+            .pgxp_cache = self.pgxp_cache,
+            .vram = self.vram,
+            .bus = self.bus,
+        });
+        self.resetGp1();
+    }
+
+    pub fn reset(self: *@This()) void {
+        self.renderer.flush();
+        @memset(self.vram, 0);
+        self.resetState();
+        self.syncRendererState();
     }
 
     pub fn saveState(self: *const @This(), w: *state.Writer) void {
@@ -1343,7 +1359,7 @@ pub const GPU = struct {
 
         switch (cmd) {
             0x00 => {
-                self.reset();
+                self.resetGp1();
                 log.debug("gp1 reset gpu", .{});
             },
             0x01 => {
@@ -1388,7 +1404,7 @@ pub const GPU = struct {
         }
     }
 
-    fn reset(self: *@This()) void {
+    fn resetGp1(self: *@This()) void {
         self.gp1_display_range_y.y1 = 0x10;
         self.gp1_display_range_y.y2 = 0x10 + 240;
     }

@@ -23,14 +23,21 @@ pub const SIO1 = struct {
 
     pub fn init(allocator: std.mem.Allocator) *@This() {
         const self = allocator.create(@This()) catch @panic("OOM");
-        self.* = .{
-            .allocator = allocator,
-        };
+        self.* = undefined;
+        self.allocator = allocator;
+        self.reset();
         return self;
     }
 
     pub fn deinit(self: *@This()) void {
         self.allocator.destroy(self);
+    }
+
+    pub fn reset(self: *@This()) void {
+        self.mode = 0;
+        self.ctrl = 0;
+        self.misc = 0;
+        self.baud = 0;
     }
 
     pub fn saveState(self: *const @This(), w: *state.Writer) void {

@@ -86,26 +86,11 @@ pub const MDEC = struct {
 
     pub fn init(allocator: std.mem.Allocator) *@This() {
         const self = allocator.create(MDEC) catch @panic("OOM");
-        self.* = .{
-            .allocator = allocator,
-            .status = @bitCast(reset_status),
-            .dma_in_enable = false,
-            .dma_out_enable = false,
-            .cmd_state = .idle,
-            .param_word_idx = 0,
-            .quant_color = false,
-            .iq_y = std.mem.zeroes([64]u8),
-            .iq_uv = std.mem.zeroes([64]u8),
-            .scale_table = std.mem.zeroes([64]i16),
-            .in_buf = .empty,
-            .src_pos = 0,
-            .crblk = std.mem.zeroes([64]i16),
-            .cbblk = std.mem.zeroes([64]i16),
-            .yblk = std.mem.zeroes([4][64]i16),
-            .out_buf = .empty,
-            .out_pos = 0,
-            .read_part = 0,
-        };
+        self.* = undefined;
+        self.allocator = allocator;
+        self.in_buf = .empty;
+        self.out_buf = .empty;
+        self.reset();
         return self;
     }
 
@@ -113,6 +98,26 @@ pub const MDEC = struct {
         self.in_buf.deinit(self.allocator);
         self.out_buf.deinit(self.allocator);
         self.allocator.destroy(self);
+    }
+
+    pub fn reset(self: *@This()) void {
+        self.status = @bitCast(reset_status);
+        self.dma_in_enable = false;
+        self.dma_out_enable = false;
+        self.cmd_state = .idle;
+        self.param_word_idx = 0;
+        self.quant_color = false;
+        self.iq_y = std.mem.zeroes([64]u8);
+        self.iq_uv = std.mem.zeroes([64]u8);
+        self.scale_table = std.mem.zeroes([64]i16);
+        self.in_buf.clearRetainingCapacity();
+        self.src_pos = 0;
+        self.crblk = std.mem.zeroes([64]i16);
+        self.cbblk = std.mem.zeroes([64]i16);
+        self.yblk = std.mem.zeroes([4][64]i16);
+        self.out_buf.clearRetainingCapacity();
+        self.out_pos = 0;
+        self.read_part = 0;
     }
 
     pub fn saveState(self: *const @This(), w: *state.Writer) void {

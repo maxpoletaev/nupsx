@@ -131,12 +131,16 @@ pub const RAM = struct {
             .allocator = allocator,
             .data = undefined,
         };
-        @memset(&self.data, 0);
+        self.reset();
         return self;
     }
 
     pub fn deinit(self: *@This()) void {
         self.allocator.destroy(self);
+    }
+
+    pub fn reset(self: *@This()) void {
+        @memset(&self.data, 0);
     }
 
     pub inline fn read(self: *@This(), comptime T: type, addr: u32) T {
@@ -162,12 +166,16 @@ pub const Scratchpad = struct {
             .allocator = allocator,
             .data = undefined,
         };
-        @memset(&self.data, 0);
+        self.reset();
         return self;
     }
 
     pub fn deinit(self: *@This()) void {
         self.allocator.destroy(self);
+    }
+
+    pub fn reset(self: *@This()) void {
+        @memset(&self.data, 0);
     }
 
     pub inline fn read(self: *@This(), comptime T: type, addr: u32) T {
@@ -255,6 +263,26 @@ pub const Bus = struct {
     pub fn connect(self: *@This(), dev: Devices) void {
         self.dev = dev;
         self.initFastMem();
+    }
+
+    pub fn reset(self: *@This()) void {
+        self.irq_mask = 0;
+        self.irq_stat = 0;
+        self.audio_counter = 0;
+        self.breakpoint = false;
+
+        self.dev.ram.reset();
+        self.dev.scratchpad.reset();
+        self.dev.cpu.reset();
+        self.dev.gpu.reset();
+        self.dev.dma.reset();
+        self.dev.mdec.reset();
+        self.dev.timers.reset();
+        self.dev.spu.reset();
+        self.dev.cdrom.reset();
+        self.dev.sio0.reset();
+        self.dev.sio1.reset();
+        self.updateCpuIrq();
     }
 
     fn initFastMem(self: *@This()) void {

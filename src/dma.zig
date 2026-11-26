@@ -123,18 +123,21 @@ pub const DMA = struct {
 
     pub fn init(allocator: std.mem.Allocator, bus: *Bus) *@This() {
         const self = allocator.create(@This()) catch @panic("OOM");
-        self.* = .{
-            .allocator = allocator,
-            .bus = bus,
-            .dpcr = @bitCast(@as(u32, 0x07654321)),
-            .dicr = std.mem.zeroes(IntterruptReg),
-            .channels = std.mem.zeroes([7]Channel),
-        };
+        self.* = undefined;
+        self.allocator = allocator;
+        self.bus = bus;
+        self.reset();
         return self;
     }
 
     pub fn deinit(self: *@This()) void {
         self.allocator.destroy(self);
+    }
+
+    pub fn reset(self: *@This()) void {
+        self.dpcr = @bitCast(@as(u32, 0x07654321));
+        self.dicr = std.mem.zeroes(IntterruptReg);
+        self.channels = std.mem.zeroes([7]Channel);
     }
 
     pub fn saveState(self: *const @This(), w: *state.Writer) void {

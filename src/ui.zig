@@ -24,15 +24,6 @@ const fragment_shader_source = @embedFile("shaders/display_fragment.glsl");
 const ntsc_encoder_source = @embedFile("shaders/ntsc_encoder.glsl");
 const ntsc_decoder_source = @embedFile("shaders/ntsc_decoder.glsl");
 
-const Callback = struct {
-    func: *const fn (*anyopaque) void,
-    user_data: *anyopaque,
-
-    fn call(self: @This()) void {
-        self.func(self.user_data);
-    }
-};
-
 fn createShaderProgram(vertex: []const u8, fragment: []const u8) !gl.Uint {
     const vertex_shader = gl.createShader(gl.VERTEX_SHADER);
     defer gl.deleteShader(vertex_shader);
@@ -244,16 +235,28 @@ const gamepad_mappings = [_]GamepadMapping{
     .{ @backingInt(glfw.Gamepad.Button.back), .select },
 };
 
-const HotkeyAction = enum {
-    close,
+pub const HotkeyAction = enum {
     mute_toggle,
+    reset,
 };
 
-const HotkeyMapping = struct { glfw.Key, HotkeyAction };
-const hotkey_mappings = [_]HotkeyMapping{
-    .{ glfw.Key.escape, .close },
-    .{ glfw.Key.m, .mute_toggle },
+const HotkeyMapping = struct {
+    key: glfw.Key,
+    action: HotkeyAction,
+    require_mod: bool = false,
 };
+
+const hotkey_mappings = [_]HotkeyMapping{
+    .{ .key = .m, .action = .mute_toggle },
+    .{ .key = .r, .action = .reset, .require_mod = true },
+};
+
+fn isPrimaryModifierDown(window: *glfw.Window) bool {
+    return glfw.getKey(window, .left_super) == .press or
+        glfw.getKey(window, .right_super) == .press or
+        glfw.getKey(window, .left_control) == .press or
+        glfw.getKey(window, .right_control) == .press;
+}
 
 pub const UI = struct {
     allocator: std.mem.Allocator,
@@ -283,7 +286,7 @@ pub const UI = struct {
     next_frame_time: f64 = 0,
     uncapped: bool = false,
     game_name: ?[]const u8 = null,
-    mute_toggle_callback: ?Callback = null,
+    pending_hotkeys: std.EnumSet(HotkeyAction) = .empty,
     hotkey_down: std.enums.EnumArray(HotkeyAction, bool) = .initFill(false),
 
     const vertices = [_]f32{ // [x, y, u, v]
@@ -446,15 +449,11 @@ pub const UI = struct {
         self.ntsc_shader_enabled = enabled;
     }
 
-    pub fn setMuteCallback(
-        self: *@This(),
-        func: *const fn (*anyopaque) void,
-        user_data: *anyopaque,
-    ) void {
-        self.mute_toggle_callback = .{
-            .func = func,
-            .user_data = user_data,
-        };
+    pub fn consumeHotkey(self: *@This()) ?HotkeyAction {
+        var it = self.pending_hotkeys.iterator();
+        const action = it.next() orelse return null;
+        self.pending_hotkeys.remove(action);
+        return action;
     }
 
     pub fn update(self: *@This()) void {
@@ -472,13 +471,6 @@ pub const UI = struct {
         self.next_frame_time = @max(self.next_frame_time + self.gpu.targetFrameTime(), after);
     }
 
-    fn triggerHotkey(self: *@This(), action: HotkeyAction) void {
-        switch (action) {
-            .mute_toggle => if (self.mute_toggle_callback) |cb| cb.call(),
-            .close => glfw.setWindowShouldClose(self.window, true),
-        }
-    }
-
     fn handleInput(self: *@This()) void {
         if (glfw.getKey(self.window, glfw.Key.escape) == .press) {
             glfw.setWindowShouldClose(self.window, true);
@@ -488,11 +480,12 @@ pub const UI = struct {
             self.is_running = false;
         }
 
+        const mod_down = isPrimaryModifierDown(self.window);
         for (hotkey_mappings) |mapping| {
-            const pressed = glfw.getKey(self.window, mapping[0]) == .press;
-            const was_pressed = self.hotkey_down.get(mapping[1]);
-            if (pressed and !was_pressed) self.triggerHotkey(mapping[1]);
-            self.hotkey_down.set(mapping[1], pressed);
+            const pressed = glfw.getKey(self.window, mapping.key) == .press and (!mapping.require_mod or mod_down);
+            const was_pressed = self.hotkey_down.get(mapping.action);
+            if (pressed and !was_pressed) self.pending_hotkeys.insert(mapping.action);
+            self.hotkey_down.set(mapping.action, pressed);
         }
 
         inline for (key_mappings) |mapping| {

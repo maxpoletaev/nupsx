@@ -188,17 +188,22 @@ pub const Timers = struct {
 
     pub fn init(allocator: std.mem.Allocator, bus: *mem.Bus) *@This() {
         const self = allocator.create(@This()) catch @panic("OOM");
-        self.* = .{
-            .div8_counter = 0,
-            .allocator = allocator,
-            .timers = .{ .init(0), .init(1), .init(2) },
-            .bus = bus,
-        };
+        self.* = undefined;
+        self.allocator = allocator;
+        self.bus = bus;
+        self.reset();
         return self;
     }
 
     pub fn deinit(self: *@This()) void {
         self.allocator.destroy(self);
+    }
+
+    pub fn reset(self: *@This()) void {
+        self.timers = .{ .init(0), .init(1), .init(2) };
+        self.div8_counter = 0;
+        self.in_hblank = false;
+        self.in_vblank = false;
     }
 
     pub fn saveState(self: *const @This(), w: *state.Writer) void {

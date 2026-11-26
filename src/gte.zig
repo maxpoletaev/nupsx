@@ -154,9 +154,17 @@ pub const GTE = struct {
     pgxp_cache: ?*VertexCache = null,
 
     pub fn init(pgxp_cache: ?*VertexCache) GTE {
-        var gte = std.mem.zeroes(GTE);
+        var gte: GTE = undefined;
         gte.pgxp_cache = pgxp_cache;
+        gte.reset();
         return gte;
+    }
+
+    pub fn reset(self: *@This()) void {
+        const pgxp_cache = self.pgxp_cache;
+        self.* = std.mem.zeroes(GTE);
+        self.pgxp_cache = pgxp_cache;
+        if (pgxp_cache) |cache| cache.clear();
     }
 
     pub fn saveState(self: *const @This(), w: *state.Writer) void {
