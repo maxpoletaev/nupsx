@@ -55,10 +55,6 @@ class NuPSX {
         this._call(() => this.instance.exports.init(biosPtr, biosLen));
     }
 
-    loadExe(exePtr, exeLen) {
-        this._call(() => this.instance.exports.loadExe(exePtr, exeLen));
-    }
-
     loadBin(binPtr, binLen) {
         this._call(() => this.instance.exports.loadBin(binPtr, binLen));
     }
@@ -115,7 +111,6 @@ class NuPSX {
 
 document.addEventListener('DOMContentLoaded', () => {
     const $biosFile = document.getElementById('biosFile');
-    const $exeFile = document.getElementById('exeFile');
     const $binFile = document.getElementById('binFile');
     const $startBtn = document.getElementById('startBtn');
     const $setup = document.getElementById('setup');
@@ -155,22 +150,20 @@ document.addEventListener('DOMContentLoaded', () => {
         'ShiftRight': NuPSX.Button.SELECT,
     };
 
-    async function init(biosData, exeData, binData) {
+    async function init(biosData, binData) {
         emu = await new NuPSX().load();
 
-        const biosPtr = emu.alloc(biosData.length);
-        new Uint8Array(emu.memory.buffer).set(biosData, biosPtr);
-        emu.init(biosPtr, biosData.length);
-
-        if (exeData) {
-            const exePtr = emu.alloc(exeData.length);
-            new Uint8Array(emu.memory.buffer).set(exeData, exePtr);
-            emu.loadExe(exePtr, exeData.length);
-        } else if (binData) {
-            const binPtr = emu.allocAligned(binData.length, 2);
-            new Uint8Array(emu.memory.buffer).set(binData, binPtr);
-            emu.loadBin(binPtr, binData.length);
+        if (biosData) {
+            const biosPtr = emu.alloc(biosData.length);
+            new Uint8Array(emu.memory.buffer).set(biosData, biosPtr);
+            emu.init(biosPtr, biosData.length);
+        } else {
+            emu.init(0, 0);
         }
+
+        const binPtr = emu.allocAligned(binData.length, 2);
+        new Uint8Array(emu.memory.buffer).set(binData, binPtr);
+        emu.loadBin(binPtr, binData.length);
 
         // Set up audio (AudioContext requires user gesture but we're already inside a click handler)
         const audioCtx = new AudioContext({ sampleRate: 44100 });
@@ -331,20 +324,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     $startBtn.addEventListener('click', async function() {
         const biosData = await readFile($biosFile);
-        if (!biosData) { 
-            alert('Please select a BIOS file.'); 
-            return; 
-        }
-
-        const exeData = await readFile($exeFile);
         const binData = await readFile($binFile);
-        if (!exeData && !binData) {
-            alert('Please select a PS-EXE or BIN file.'); 
-            return; 
+        if (!binData) {
+            alert('Please select a CD-ROM (.bin) file.');
+            return;
         }
 
         $startBtn.disabled = true;
-        await init(biosData, exeData, binData);
+        await init(biosData, binData);
         $setup.style.display = 'none';
         $fps.style.display = 'block';
         document.documentElement.style.overflow = 'hidden';

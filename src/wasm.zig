@@ -11,7 +11,6 @@ const sio1_mod = @import("sio1.zig");
 const CPU = @import("cpu.zig").CPU;
 const DMA = @import("dma.zig").DMA;
 const MDEC = @import("mdec.zig").MDEC;
-const exe_mod = @import("exe.zig");
 
 const Bus = mem_mod.Bus;
 const BIOS = mem_mod.BIOS;
@@ -38,6 +37,8 @@ var spu: *SPU = undefined;
 var sio0: *SIO0 = undefined;
 var sio1: *SIO1 = undefined;
 var cdrom: *CDROM = undefined;
+
+const openbios_rom = @embedFile("openbios.bin");
 
 extern fn js_console_log(ptr: [*]const u8, len: usize) void;
 
@@ -93,9 +94,8 @@ export fn allocAligned(size: usize, alignment: usize) [*]u8 {
 export fn init(bios_ptr: [*]const u8, bios_len: usize) void {
     const allocator = fba.allocator();
 
-    bios = BIOS.loadFromBuffer(allocator, bios_ptr[0..bios_len]) catch |err| {
-        std.debug.panic("invalid bios: {}", .{err});
-    };
+    const bios_buf = if (bios_len > 0) bios_ptr[0..bios_len] else openbios_rom;
+    bios = BIOS.loadFromBuffer(allocator, bios_buf) catch |err| std.debug.panic("invalid bios: {}", .{err});
 
     bus = Bus.init(allocator);
     ram = RAM.init(allocator);
@@ -128,15 +128,6 @@ export fn init(bios_ptr: [*]const u8, bios_len: usize) void {
     });
 
     std.log.info("nuPSX initialized", .{});
-}
-
-export fn loadExe(exe_ptr: [*]const u8, exe_len: usize) void {
-    while (cpu.pc != 0x80030000) {
-        cpu.tickOnce();
-    }
-    exe_mod.loadExeFromBuffer(exe_ptr[0..exe_len], cpu, bus) catch |err| {
-        std.debug.panic("failed to load exe: {}", .{err});
-    };
 }
 
 export fn loadBin(bin_ptr: [*]const u8, bin_len: usize) void {

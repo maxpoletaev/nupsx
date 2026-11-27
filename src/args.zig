@@ -6,10 +6,10 @@ const log = std.log.scoped(.args);
 const help_text = (
     \\nuPSX - A PlayStation emulator written in Zig
     \\
-    \\Usage: nupsx --bios <path> [options]
+    \\Usage: nupsx [options]
     \\
     \\Options:
-    \\  --bios <path>        Path to BIOS file (required)
+    \\  --bios <path>        Path to BIOS file (default: bundled OpenBIOS)
     \\  --exe <path>         Path to executable file to run
     \\  --cdrom <path>       Path to CD-ROM image file (.cue)
     \\  --memcard <path>     Path to memory card image (default: ~/.nupsx/memcard.mcd)
@@ -207,7 +207,6 @@ pub const Args = struct {
             }
         }
 
-        try args.validate();
         return args;
     }
 
@@ -216,12 +215,5 @@ pub const Args = struct {
         self.allocator.free(self.exe_path);
         self.allocator.free(self.cd_image_path);
         self.allocator.free(self.memcard_path);
-    }
-
-    fn validate(self: *Args) !void {
-        if (self.bios_path.len == 0) {
-            log.err("--bios path is required", .{});
-            return Error.InvalidArgument;
-        }
     }
 };

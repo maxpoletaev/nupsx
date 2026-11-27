@@ -275,7 +275,7 @@ fn update(self: *@This()) bool {
 
         // bios selection
         {
-            zgui.text("BIOS File (Required):", .{});
+            zgui.text("BIOS File:", .{});
             zgui.pushItemWidth(input_w);
             _ = zgui.inputText("##bios", .{ .buf = &self.bios.buf });
             zgui.popItemWidth();
@@ -283,7 +283,7 @@ fn update(self: *@This()) bool {
             if (zgui.button("Browse##bios", .{ .w = browse_button_width, .h = 0 })) {
                 self.browser.open(.bios, &self.bios);
             }
-            hint("Select a 512 KB PS1 BIOS dump (e.g. SCPH1001.bin)");
+            hint("Select a 512 KB PS1 BIOS dump (leave empty to use bundled OpenBIOS)");
             zgui.dummy(.{ .w = 0, .h = 12 });
         }
 
@@ -358,10 +358,7 @@ fn update(self: *@This()) bool {
 
 fn validate(self: *@This()) bool {
     const bios = self.bios.path();
-    if (bios.len == 0) {
-        self.error_message = "Error: BIOS file is required to start emulation";
-        return false;
-    } else if (!self.isValidBios(bios)) {
+    if (bios.len > 0 and !self.isValidBios(bios)) {
         self.error_message = "Error: Selected BIOS file is not found or not 512 KB";
         return false;
     }

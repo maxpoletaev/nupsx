@@ -44,6 +44,8 @@ const SIO0 = sio0_mod.SIO0;
 const SIO1 = sio1_mod.SIO1;
 const MemoryCard = memcard_mod.MemoryCard;
 
+const openbios_rom = @embedFile("openbios.bin");
+
 pub fn logFn(
     comptime message_level: std.log.Level,
     comptime scope: @EnumLiteral(),
@@ -229,6 +231,14 @@ fn getResumePath(allocator: std.mem.Allocator, args: Args) ?[]const u8 {
     return null;
 }
 
+fn loadBios(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !*BIOS {
+    if (path.len == 0) {
+        std.log.info("no BIOS specified, using bundled OpenBIOS", .{});
+        return try BIOS.loadFromBuffer(allocator, openbios_rom);
+    }
+    return try BIOS.loadFromFile(allocator, io, path);
+}
+
 pub fn main(init: std.process.Init) !void {
     const allocator = init.gpa;
     const io = init.io;
@@ -241,7 +251,7 @@ pub fn main(init: std.process.Init) !void {
 
     printBanner(io);
 
-    const bios = try BIOS.loadFromFile(allocator, io, args.bios_path);
+    const bios = try loadBios(allocator, io, args.bios_path);
     defer bios.deinit();
 
     const bus = Bus.init(allocator);

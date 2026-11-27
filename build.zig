@@ -22,6 +22,7 @@ pub fn build(b: *std.Build) void {
         .strip = false,
     });
     nupsx_mod.addOptions("build_options", options);
+    nupsx_mod.addAnonymousImport("openbios.bin", .{ .root_source_file = b.path("bios/openbios.bin") });
     nupsx_mod.addImport("zglfw", zglfw.module("root"));
     nupsx_mod.addImport("zopengl", zopengl.module("root"));
     nupsx_mod.addImport("zgui", zgui.module("root"));
@@ -110,6 +111,7 @@ pub fn build(b: *std.Build) void {
             .optimize = .small,
         });
         wasm_mod.addOptions("build_options", options);
+        wasm_mod.addAnonymousImport("openbios.bin", .{ .root_source_file = b.path("bios/openbios.bin") });
 
         var wasm_exe = b.addExecutable(.{
             .name = "nupsx",
