@@ -215,6 +215,7 @@ pub const GPU = struct {
     scanline: u32 = 0,
     in_hblank: bool = false,
     in_vblank: bool = false,
+    interlace_field: bool = false,
     timing: Timing = ntsc_timing,
 
     bus: *mem.Bus,
@@ -294,6 +295,7 @@ pub const GPU = struct {
         w.write(self.scanline);
         w.write(self.in_hblank);
         w.write(self.in_vblank);
+        w.write(self.interlace_field);
     }
 
     pub fn loadState(self: *@This(), r: *state.Reader) void {
@@ -322,6 +324,7 @@ pub const GPU = struct {
         r.read(&self.scanline);
         r.read(&self.in_hblank);
         r.read(&self.in_vblank);
+        r.read(&self.interlace_field);
         self.frame_ready = false;
         self.timing = switch (self.gp1_display_mode.video_mode) {
             .ntsc => ntsc_timing,
@@ -392,6 +395,7 @@ pub const GPU = struct {
         gpustat.force_mask_bit = self.gp0_mask_bit.force_mask_bit;
         gpustat.check_mask_bit = self.gp0_mask_bit.check_mask_bit;
 
+        gpustat.interlace_field = if (self.gp1_display_mode.interlace) self.interlace_field else true;
         gpustat.display_enable = @backingInt(self.gp1_display_enable);
         gpustat.interrupt_request = self.interrupt_request;
         gpustat.dma_direction = self.gp1_dma_direction;
@@ -402,7 +406,8 @@ pub const GPU = struct {
         gpustat.ready_send_vram_to_cpu = true;
         gpustat.ready_receive_dma_block = true;
         gpustat.ready_receive_cmd = true;
-        gpustat.interlace_odd_line = !self.in_vblank and (self.scanline & 1) != 0;
+        const is_480i = self.gp1_display_mode.interlace and self.gp1_display_mode.vres == .@"480";
+        gpustat.interlace_odd_line = !self.in_vblank and if (is_480i) !self.interlace_field else (self.scanline & 1) != 0;
 
         // The following fields should be taken from self.gp1_display_mode, but setting
         // them to anything other than the hardcoded values seems to break everything.
@@ -1456,6 +1461,7 @@ pub const GPU = struct {
 
             if (self.scanline == t.vblank_start) {
                 self.in_vblank = true;
+                self.interlace_field = !self.interlace_field;
                 self.frame_ready = true;
                 self.bus.dev.timers.vblankStart();
                 self.bus.setInterrupt(Interrupt.vblank);
