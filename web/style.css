@@ -260,6 +260,22 @@ code {
   color: var(--text-bright);
 }
 
+.field select {
+  font-family: var(--font);
+  font-size: var(--font-size);
+  color: var(--text-muted);
+  background: var(--bg-button);
+  border: 1px solid var(--border);
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+.field select:hover {
+  background: var(--bg-button-hover);
+  border-color: var(--border-hover);
+  color: var(--text-bright);
+}
+
 .field .hint {
   margin-top: 2px;
   font-size: 0.75em;

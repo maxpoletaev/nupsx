@@ -85,6 +85,25 @@
           <div class="hint">Track 01 of the disc image (.bin)</div>
         </div>
       </div>
+      <div class="field">
+        <label for="upscale">Resolution</label>
+        <div>
+          <select id="upscale">
+            <option value="1" selected>1x (~240p)</option>
+            <option value="2">2x (~480p)</option>
+            <option value="3">3x (~720p)</option>
+            <option value="4">4x (~960p)</option>
+          </select>
+          <div class="hint">Internal resolution scale (higher values can affect performance)</div>
+        </div>
+      </div>
+      <div class="field">
+        <label for="pgxp">PGXP</label>
+        <div>
+          <input type="checkbox" id="pgxp">
+          <div class="hint">Geometry correction (reduces polygon jitter, works best with upscaling)</div>
+        </div>
+      </div>
       <div class="form-actions">
         <div><!-- empty div for grid alignment --></div>
         <button id="startBtn" class="submit-btn" type="submit">▶ Start Emulator</button>

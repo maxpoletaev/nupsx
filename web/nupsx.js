@@ -51,8 +51,8 @@ class NuPSX {
         return this._call(() => this.instance.exports.allocAligned(size, alignment));
     }
 
-    init(biosPtr, biosLen) {
-        this._call(() => this.instance.exports.init(biosPtr, biosLen));
+    init(biosPtr, biosLen, upscale, pgxp) {
+        this._call(() => this.instance.exports.init(biosPtr, biosLen, upscale, pgxp ? 1 : 0));
     }
 
     loadBin(binPtr, binLen) {
@@ -68,6 +68,11 @@ class NuPSX {
         return new Uint16Array(this.memory.buffer, ptr, 1024 * 512);
     }
 
+    getFramebuffer(upscale) {
+        const ptr = this._call(() => this.instance.exports.getFramebufferPtr());
+        return new Uint16Array(this.memory.buffer, ptr, 1024 * upscale * 512 * upscale);
+    }
+
     getDisplayInfo() {
         const ptr = this._call(() => this.instance.exports.getDisplayInfoPtr());
         const mem = new Uint16Array(this.memory.buffer);
@@ -78,6 +83,7 @@ class NuPSX {
             width:      mem[base + 2],
             height:     mem[base + 3],
             colorDepth: mem[base + 4], // 0 = 15-bit, 1 = 24-bit
+            upscale:    mem[base + 5],
         };
     }
 
@@ -112,6 +118,8 @@ class NuPSX {
 document.addEventListener('DOMContentLoaded', () => {
     const $biosFile = document.getElementById('biosFile');
     const $binFile = document.getElementById('binFile');
+    const $upscale = document.getElementById('upscale');
+    const $pgxp = document.getElementById('pgxp');
     const $startBtn = document.getElementById('startBtn');
     const $setup = document.getElementById('setup');
     const $fps = document.getElementById('fps');
@@ -150,15 +158,15 @@ document.addEventListener('DOMContentLoaded', () => {
         'ShiftRight': NuPSX.Button.SELECT,
     };
 
-    async function init(biosData, binData) {
+    async function init(biosData, binData, upscale, pgxp) {
         emu = await new NuPSX().load();
 
         if (biosData) {
             const biosPtr = emu.alloc(biosData.length);
             new Uint8Array(emu.memory.buffer).set(biosData, biosPtr);
-            emu.init(biosPtr, biosData.length);
+            emu.init(biosPtr, biosData.length, upscale, pgxp);
         } else {
-            emu.init(0, 0);
+            emu.init(0, 0, upscale, pgxp);
         }
 
         const binPtr = emu.allocAligned(binData.length, 2);
@@ -266,20 +274,22 @@ document.addEventListener('DOMContentLoaded', () => {
         emu.runFrame();
         frameCount++;
 
-        const { offsetX, offsetY, width, height, colorDepth } = emu.getDisplayInfo();
+        const { offsetX, offsetY, width, height, colorDepth, upscale } = emu.getDisplayInfo();
 
         const is24bit = colorDepth === 1;
+        const outW = is24bit ? width : width * upscale;
+        const outH = is24bit ? height : height * upscale;
 
-        if ($display.width !== width || $display.height !== height) {
-            $display.width = width;
-            $display.height = height;
-            imageData = ctx.createImageData(width, height);
+        if ($display.width !== outW || $display.height !== outH) {
+            $display.width = outW;
+            $display.height = outH;
+            imageData = ctx.createImageData(outW, outH);
         }
 
-        const vram = emu.getVRAM();
         const pixels = imageData.data;
-        
+
         if (is24bit) {
+            const vram = emu.getVRAM();
             const vram8 = new Uint8Array(emu.memory.buffer, vram.byteOffset, vram.byteLength);
             for (let row = 0; row < height; row++) {
                 const rowBase = (offsetY + row) * 2048 + offsetX * 2;
@@ -294,11 +304,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
         } else {
-            for (let row = 0; row < height; row++) {
-                const vramRow = (offsetY + row) * 1024;
-                const outRow = row * width;
-                for (let col = 0; col < width; col++) {
-                    const rgb555 = vram[vramRow + offsetX + col];
+            const fb = emu.getFramebuffer(upscale);
+            const fbStride = 1024 * upscale;
+            const startX = offsetX * upscale;
+            const startY = offsetY * upscale;
+            for (let row = 0; row < outH; row++) {
+                const fbRow = (startY + row) * fbStride + startX;
+                const outRow = row * outW;
+                for (let col = 0; col < outW; col++) {
+                    const rgb555 = fb[fbRow + col];
                     const i = (outRow + col) * 4;
                     pixels[i + 0] = ((rgb555 >>  0) & 0x1f) << 3;
                     pixels[i + 1] = ((rgb555 >>  5) & 0x1f) << 3;
@@ -330,8 +344,10 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
+        const upscale = parseInt($upscale.value, 10) || 1;
+        const pgxp = $pgxp.checked;
         $startBtn.disabled = true;
-        await init(biosData, binData);
+        await init(biosData, binData, upscale, pgxp);
         $setup.style.display = 'none';
         $fps.style.display = 'block';
         document.documentElement.style.overflow = 'hidden';

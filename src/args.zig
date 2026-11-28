@@ -20,7 +20,7 @@ const help_text = (
     \\  --no-shader          Disable the CRT/NTSC shader
     \\  --upscale <n>        Internal resolution scale, 1-8 (default: 1)
     \\  --renderer <name>    Rendering backend: software, threaded, opengl (default: threaded)
-    \\  --pgxp               PGXP geometry correction (reduces vertex jitter, opengl only)
+    \\  --pgxp               PGXP geometry correction (reduces vertex jitter)
     \\  --no-resume          Start fresh without loading or saving resume state
     \\  -h, --help           Show this help message
     \\

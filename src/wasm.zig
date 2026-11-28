@@ -23,6 +23,7 @@ const SPU = spu_mod.SPU;
 const SIO0 = sio0_mod.SIO0;
 const SIO1 = sio1_mod.SIO1;
 const SoftwareRenderer = @import("renderer_sw.zig").SoftwareRenderer;
+const VertexCache = @import("pgxp.zig").VertexCache;
 
 var bus: *Bus = undefined;
 var cpu: *CPU = undefined;
@@ -91,19 +92,22 @@ export fn allocAligned(size: usize, alignment: usize) [*]u8 {
     return buf.ptr;
 }
 
-export fn init(bios_ptr: [*]const u8, bios_len: usize) void {
+export fn init(bios_ptr: [*]const u8, bios_len: usize, upscale: u32, pgxp: bool) void {
     const allocator = fba.allocator();
 
     const bios_buf = if (bios_len > 0) bios_ptr[0..bios_len] else openbios_rom;
     bios = BIOS.loadFromBuffer(allocator, bios_buf) catch |err| std.debug.panic("invalid bios: {}", .{err});
 
+    const scale = std.math.clamp(upscale, 1, consts.max_upscale);
+    const pgxp_cache: ?*VertexCache = if (pgxp) VertexCache.init(allocator) else null;
+
     bus = Bus.init(allocator);
     ram = RAM.init(allocator);
     scratchpad = Scratchpad.init(allocator);
     const vram = allocator.alignedAlloc(u16, .@"16", consts.vram_size) catch @panic("OOM");
-    const renderer = SoftwareRenderer.init(allocator, vram[0..consts.vram_size], 1).renderer();
-    gpu = GPU.init(allocator, bus, vram[0..consts.vram_size], renderer, null);
-    cpu = CPU.init(allocator, bus, null);
+    const renderer = SoftwareRenderer.init(allocator, vram[0..consts.vram_size], scale).renderer();
+    gpu = GPU.init(allocator, bus, vram[0..consts.vram_size], renderer, pgxp_cache);
+    cpu = CPU.init(allocator, bus, pgxp_cache);
     dma = DMA.init(allocator, bus);
     mdec = MDEC.init(allocator);
     timers = Timers.init(allocator, bus);
@@ -146,12 +150,17 @@ export fn getVRAMPtr() [*]u16 {
     return @ptrCast(gpu.vram);
 }
 
+export fn getFramebufferPtr() [*]u16 {
+    return gpu.renderer.framebuffer().pixels.ptr;
+}
+
 const DisplayInfo = extern struct {
     offset_x: u16,
     offset_y: u16,
     width: u16,
     height: u16,
     color_depth: u16,
+    upscale: u16,
 };
 
 var display_info: DisplayInfo = .{
@@ -160,6 +169,7 @@ var display_info: DisplayInfo = .{
     .width = 320,
     .height = 240,
     .color_depth = 0,
+    .upscale = 1,
 };
 
 export fn getDisplayInfoPtr() *DisplayInfo {
@@ -170,6 +180,7 @@ export fn getDisplayInfoPtr() *DisplayInfo {
         .width = res[0],
         .height = res[1],
         .color_depth = @backingInt(gpu.getColorDepth()),
+        .upscale = @intCast(gpu.renderer.framebuffer().upscale),
     };
     return &display_info;
 }

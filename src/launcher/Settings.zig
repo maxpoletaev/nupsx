@@ -119,10 +119,8 @@ pub fn update(self: *@This(), parent_w: f32, parent_h: f32) void {
 
     // pgxp
     {
-        zgui.beginDisabled(.{ .disabled = self.draft.renderer != .opengl });
         _ = zgui.checkbox("PGXP Geometry Correction", .{ .v = &self.draft.pgxp });
-        zgui.endDisabled();
-        widgets.hint("Reduces polygon jitter (OpenGL only)");
+        widgets.hint("Reduces polygon jitter (works best with upscaling)");
         zgui.dummy(.{ .w = 0, .h = section_spacing });
     }
 

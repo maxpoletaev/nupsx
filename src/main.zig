@@ -271,11 +271,9 @@ pub fn main(init: std.process.Init) !void {
 
     var pgxp_cache: ?*VertexCache = null;
     defer if (pgxp_cache) |p| p.deinit();
-    if (args.pgxp and args.renderer == .opengl) {
+    if (args.pgxp) {
         std.log.info("pgxp geometry correction is enabled", .{});
         pgxp_cache = VertexCache.init(allocator);
-    } else if (args.pgxp) {
-        std.log.warn("--pgxp requires --renderer opengl, ignoring", .{});
     }
 
     const gpu = GPU.init(allocator, bus, vram[0..consts.vram_size], renderer, pgxp_cache);

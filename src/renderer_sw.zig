@@ -252,6 +252,21 @@ pub const SoftwareRenderer = struct {
             .u = v.u,
             .v = v.v,
             .color = v.color,
+            .pgxp_dx = v.pgxp_dx,
+            .pgxp_dy = v.pgxp_dy,
+        };
+    }
+
+    inline fn scaleVertex(self: *@This(), v: Vertex) Vertex {
+        const x = v.x *% self.upscale;
+        const y = v.y *% self.upscale;
+        if (v.pgxp_dx == 0 and v.pgxp_dy == 0) {
+            return .{ .x = x, .y = y };
+        }
+        const scale_f: f32 = @floatFromInt(self.upscale);
+        return .{
+            .x = x +% @as(i32, @intFromFloat(@round(v.pgxp_dx * scale_f))),
+            .y = y +% @as(i32, @intFromFloat(@round(v.pgxp_dy * scale_f))),
         };
     }
 
@@ -487,6 +502,22 @@ pub const SoftwareRenderer = struct {
         return (b.x -% a.x) *% (c.y -% a.y) -% (b.y -% a.y) *% (c.x -% a.x);
     }
 
+    inline fn edgeFunc64(a: Vertex, b: Vertex, c: Vertex) i64 {
+        return @as(i64, b.x - a.x) * @as(i64, c.y - a.y) - @as(i64, b.y - a.y) * @as(i64, c.x - a.x);
+    }
+
+    inline fn gradX(a0: i32, a1: i32, a2: i32, s0: Vertex, s1: Vertex, s2: Vertex, abc: i64, upscale: i32) i32 {
+        const num = (@as(i64, a1 - a0) * @as(i64, s2.y - s0.y) - @as(i64, a2 - a0) * @as(i64, s1.y - s0.y)) *
+            @as(i64, fp_one) * @as(i64, upscale);
+        return @intCast(@divTrunc(num, abc));
+    }
+
+    inline fn gradY(a0: i32, a1: i32, a2: i32, s0: Vertex, s1: Vertex, s2: Vertex, abc: i64, upscale: i32) i32 {
+        const num = (@as(i64, a2 - a0) * @as(i64, s1.x - s0.x) - @as(i64, a1 - a0) * @as(i64, s2.x - s0.x)) *
+            @as(i64, fp_one) * @as(i64, upscale);
+        return @intCast(@divTrunc(num, abc));
+    }
+
     inline fn isTopLeft(v0: Vertex, v1: Vertex) bool {
         const dx = v1.x - v0.x;
         const dy = v1.y - v0.y;
@@ -502,20 +533,19 @@ pub const SoftwareRenderer = struct {
         comptime semi_trans: bool,
     ) void {
         const v0 = self.applyOffset(v0_orig);
-        var v1 = self.applyOffset(v1_orig);
-        var v2 = self.applyOffset(v2_orig);
+        const v1 = self.applyOffset(v1_orig);
+        const v2 = self.applyOffset(v2_orig);
 
-        var abc = edgeFunc(v0, v1, v2);
+        const s0 = self.scaleVertex(v0);
+        var s1 = self.scaleVertex(v1);
+        var s2 = self.scaleVertex(v2);
+
+        const abc = edgeFunc64(s0, s1, s2);
         if (abc == 0) return; // degenerate triangle
         if (abc < 0) {
             // ensure clockwise winding
-            std.mem.swap(Vertex, &v1, &v2);
-            abc = -abc;
+            std.mem.swap(Vertex, &s1, &s2);
         }
-
-        const s0: Vertex = .{ .x = v0.x *% self.upscale, .y = v0.y *% self.upscale };
-        const s1: Vertex = .{ .x = v1.x *% self.upscale, .y = v1.y *% self.upscale };
-        const s2: Vertex = .{ .x = v2.x *% self.upscale, .y = v2.y *% self.upscale };
 
         const x_min = @max(@min(s0.x, s1.x, s2.x), self.draw_area_start[0] * self.upscale, 0);
         const y_min = @max(@min(s0.y, s1.y, s2.y), self.draw_area_start[1] * self.upscale, 0);
@@ -529,9 +559,9 @@ pub const SoftwareRenderer = struct {
         const cap_dx = s2.y - s0.y;
         const cap_dy = s0.x - s2.x;
 
-        const bias0: i32 = if (isTopLeft(v0, v1)) 0 else -1;
-        const bias1: i32 = if (isTopLeft(v1, v2)) 0 else -1;
-        const bias2: i32 = if (isTopLeft(v2, v0)) 0 else -1;
+        const bias0: i32 = if (isTopLeft(s0, s1)) 0 else -1;
+        const bias1: i32 = if (isTopLeft(s1, s2)) 0 else -1;
+        const bias2: i32 = if (isTopLeft(s2, s0)) 0 else -1;
 
         const p = Vertex{ .x = x_min, .y = y_min };
         var abp_row = edgeFunc(s0, s1, p) + bias0;
@@ -599,17 +629,18 @@ pub const SoftwareRenderer = struct {
         var v1 = self.applyOffset(v1_orig);
         var v2 = self.applyOffset(v2_orig);
 
-        var abc = edgeFunc(v0, v1, v2);
+        const s0 = self.scaleVertex(v0);
+        var s1 = self.scaleVertex(v1);
+        var s2 = self.scaleVertex(v2);
+
+        var abc = edgeFunc64(s0, s1, s2);
         if (abc == 0) return; // degenerate triangle
         if (abc < 0) {
             // ensure clockwise winding
             std.mem.swap(Vertex, &v1, &v2);
+            std.mem.swap(Vertex, &s1, &s2);
             abc = -abc;
         }
-
-        const s0: Vertex = .{ .x = v0.x *% self.upscale, .y = v0.y *% self.upscale };
-        const s1: Vertex = .{ .x = v1.x *% self.upscale, .y = v1.y *% self.upscale };
-        const s2: Vertex = .{ .x = v2.x *% self.upscale, .y = v2.y *% self.upscale };
 
         const x_min = @max(@min(s0.x, s1.x, s2.x), self.draw_area_start[0] * self.upscale, 0);
         const y_min = @max(@min(s0.y, s1.y, s2.y), self.draw_area_start[1] * self.upscale, 0);
@@ -623,9 +654,9 @@ pub const SoftwareRenderer = struct {
         const cap_dx = s2.y - s0.y;
         const cap_dy = s0.x - s2.x;
 
-        const bias0: i32 = if (isTopLeft(v0, v1)) 0 else -1;
-        const bias1: i32 = if (isTopLeft(v1, v2)) 0 else -1;
-        const bias2: i32 = if (isTopLeft(v2, v0)) 0 else -1;
+        const bias0: i32 = if (isTopLeft(s0, s1)) 0 else -1;
+        const bias1: i32 = if (isTopLeft(s1, s2)) 0 else -1;
+        const bias2: i32 = if (isTopLeft(s2, s0)) 0 else -1;
 
         const p = Vertex{ .x = x_min, .y = y_min };
         const abp_row_start = edgeFunc(s0, s1, p) + bias0;
@@ -642,12 +673,12 @@ pub const SoftwareRenderer = struct {
         const b1: i32 = v1.color.b;
         const b2: i32 = v2.color.b;
 
-        const r_dx = @divTrunc(((r1 -% r0) *% (v2.y -% v0.y) -% (r2 -% r0) *% (v1.y -% v0.y)) *% fp_one, abc);
-        const r_dy = @divTrunc(((r2 -% r0) *% (v1.x -% v0.x) -% (r1 -% r0) *% (v2.x -% v0.x)) *% fp_one, abc);
-        const g_dx = @divTrunc(((g1 -% g0) *% (v2.y -% v0.y) -% (g2 -% g0) *% (v1.y -% v0.y)) *% fp_one, abc);
-        const g_dy = @divTrunc(((g2 -% g0) *% (v1.x -% v0.x) -% (g1 -% g0) *% (v2.x -% v0.x)) *% fp_one, abc);
-        const b_dx = @divTrunc(((b1 -% b0) *% (v2.y -% v0.y) -% (b2 -% b0) *% (v1.y -% v0.y)) *% fp_one, abc);
-        const b_dy = @divTrunc(((b2 -% b0) *% (v1.x -% v0.x) -% (b1 -% b0) *% (v2.x -% v0.x)) *% fp_one, abc);
+        const r_dx = gradX(r0, r1, r2, s0, s1, s2, abc, self.upscale);
+        const r_dy = gradY(r0, r1, r2, s0, s1, s2, abc, self.upscale);
+        const g_dx = gradX(g0, g1, g2, s0, s1, s2, abc, self.upscale);
+        const g_dy = gradY(g0, g1, g2, s0, s1, s2, abc, self.upscale);
+        const b_dx = gradX(b0, b1, b2, s0, s1, s2, abc, self.upscale);
+        const b_dy = gradY(b0, b1, b2, s0, s1, s2, abc, self.upscale);
 
         var r_row = r0 *% fp_one *% self.upscale +% (x_min -% s0.x) *% r_dx +% (y_min -% s0.y) *% r_dy;
         var g_row = g0 *% fp_one *% self.upscale +% (x_min -% s0.x) *% g_dx +% (y_min -% s0.y) *% g_dy;
@@ -755,17 +786,18 @@ pub const SoftwareRenderer = struct {
         var v1 = self.applyOffset(v1_orig);
         var v2 = self.applyOffset(v2_orig);
 
-        var abc = edgeFunc(v0, v1, v2);
+        const s0 = self.scaleVertex(v0);
+        var s1 = self.scaleVertex(v1);
+        var s2 = self.scaleVertex(v2);
+
+        var abc = edgeFunc64(s0, s1, s2);
         if (abc == 0) return; // degenerate triangle
         if (abc < 0) {
             // ensure clockwise winding
             std.mem.swap(Vertex, &v1, &v2);
+            std.mem.swap(Vertex, &s1, &s2);
             abc = -abc;
         }
-
-        const s0: Vertex = .{ .x = v0.x *% self.upscale, .y = v0.y *% self.upscale };
-        const s1: Vertex = .{ .x = v1.x *% self.upscale, .y = v1.y *% self.upscale };
-        const s2: Vertex = .{ .x = v2.x *% self.upscale, .y = v2.y *% self.upscale };
 
         const x_min = @max(@min(s0.x, s1.x, s2.x), self.draw_area_start[0] * self.upscale, 0);
         const y_min = @max(@min(s0.y, s1.y, s2.y), self.draw_area_start[1] * self.upscale, 0);
@@ -779,9 +811,9 @@ pub const SoftwareRenderer = struct {
         const cap_dx = s2.y - s0.y;
         const cap_dy = s0.x - s2.x;
 
-        const bias0: i32 = if (isTopLeft(v0, v1)) 0 else -1;
-        const bias1: i32 = if (isTopLeft(v1, v2)) 0 else -1;
-        const bias2: i32 = if (isTopLeft(v2, v0)) 0 else -1;
+        const bias0: i32 = if (isTopLeft(s0, s1)) 0 else -1;
+        const bias1: i32 = if (isTopLeft(s1, s2)) 0 else -1;
+        const bias2: i32 = if (isTopLeft(s2, s0)) 0 else -1;
 
         const p = Vertex{ .x = x_min, .y = y_min };
         const abp_row_start = edgeFunc(s0, s1, p) + bias0;
@@ -795,10 +827,10 @@ pub const SoftwareRenderer = struct {
         const tex_v1: i32 = @intCast(v1.v);
         const tex_v2: i32 = @intCast(v2.v);
 
-        const u_dx = @divTrunc(((tex_u1 -% tex_u0) *% (v2.y -% v0.y) -% (tex_u2 -% tex_u0) *% (v1.y -% v0.y)) *% fp_one, abc);
-        const u_dy = @divTrunc(((tex_u2 -% tex_u0) *% (v1.x -% v0.x) -% (tex_u1 -% tex_u0) *% (v2.x -% v0.x)) *% fp_one, abc);
-        const v_dx = @divTrunc(((tex_v1 -% tex_v0) *% (v2.y -% v0.y) -% (tex_v2 -% tex_v0) *% (v1.y -% v0.y)) *% fp_one, abc);
-        const v_dy = @divTrunc(((tex_v2 -% tex_v0) *% (v1.x -% v0.x) -% (tex_v1 -% tex_v0) *% (v2.x -% v0.x)) *% fp_one, abc);
+        const u_dx = gradX(tex_u0, tex_u1, tex_u2, s0, s1, s2, abc, self.upscale);
+        const u_dy = gradY(tex_u0, tex_u1, tex_u2, s0, s1, s2, abc, self.upscale);
+        const v_dx = gradX(tex_v0, tex_v1, tex_v2, s0, s1, s2, abc, self.upscale);
+        const v_dy = gradY(tex_v0, tex_v1, tex_v2, s0, s1, s2, abc, self.upscale);
 
         var u_row = tex_u0 *% fp_one *% self.upscale +% (x_min -% s0.x) *% u_dx +% (y_min -% s0.y) *% u_dy;
         var v_row = tex_v0 *% fp_one *% self.upscale +% (x_min -% s0.x) *% v_dx +% (y_min -% s0.y) *% v_dy;
@@ -912,17 +944,18 @@ pub const SoftwareRenderer = struct {
         var v1 = self.applyOffset(v1_orig);
         var v2 = self.applyOffset(v2_orig);
 
-        var abc = edgeFunc(v0, v1, v2);
+        const s0 = self.scaleVertex(v0);
+        var s1 = self.scaleVertex(v1);
+        var s2 = self.scaleVertex(v2);
+
+        var abc = edgeFunc64(s0, s1, s2);
         if (abc == 0) return; // degenerate triangle
         if (abc < 0) {
             // ensure clockwise winding
             std.mem.swap(Vertex, &v1, &v2);
+            std.mem.swap(Vertex, &s1, &s2);
             abc = -abc;
         }
-
-        const s0: Vertex = .{ .x = v0.x *% self.upscale, .y = v0.y *% self.upscale };
-        const s1: Vertex = .{ .x = v1.x *% self.upscale, .y = v1.y *% self.upscale };
-        const s2: Vertex = .{ .x = v2.x *% self.upscale, .y = v2.y *% self.upscale };
 
         const x_min = @max(@min(s0.x, s1.x, s2.x), self.draw_area_start[0] * self.upscale, 0);
         const y_min = @max(@min(s0.y, s1.y, s2.y), self.draw_area_start[1] * self.upscale, 0);
@@ -936,9 +969,9 @@ pub const SoftwareRenderer = struct {
         const cap_dx = s2.y - s0.y;
         const cap_dy = s0.x - s2.x;
 
-        const bias0: i32 = if (isTopLeft(v0, v1)) 0 else -1;
-        const bias1: i32 = if (isTopLeft(v1, v2)) 0 else -1;
-        const bias2: i32 = if (isTopLeft(v2, v0)) 0 else -1;
+        const bias0: i32 = if (isTopLeft(s0, s1)) 0 else -1;
+        const bias1: i32 = if (isTopLeft(s1, s2)) 0 else -1;
+        const bias2: i32 = if (isTopLeft(s2, s0)) 0 else -1;
 
         const p = Vertex{ .x = x_min, .y = y_min };
         const abp_row_start = edgeFunc(s0, s1, p) + bias0;
@@ -952,10 +985,10 @@ pub const SoftwareRenderer = struct {
         const tex_v1: i32 = @intCast(v1.v);
         const tex_v2: i32 = @intCast(v2.v);
 
-        const u_dx = @divTrunc(((tex_u1 -% tex_u0) *% (v2.y -% v0.y) -% (tex_u2 -% tex_u0) *% (v1.y -% v0.y)) *% fp_one, abc);
-        const u_dy = @divTrunc(((tex_u2 -% tex_u0) *% (v1.x -% v0.x) -% (tex_u1 -% tex_u0) *% (v2.x -% v0.x)) *% fp_one, abc);
-        const v_dx = @divTrunc(((tex_v1 -% tex_v0) *% (v2.y -% v0.y) -% (tex_v2 -% tex_v0) *% (v1.y -% v0.y)) *% fp_one, abc);
-        const v_dy = @divTrunc(((tex_v2 -% tex_v0) *% (v1.x -% v0.x) -% (tex_v1 -% tex_v0) *% (v2.x -% v0.x)) *% fp_one, abc);
+        const u_dx = gradX(tex_u0, tex_u1, tex_u2, s0, s1, s2, abc, self.upscale);
+        const u_dy = gradY(tex_u0, tex_u1, tex_u2, s0, s1, s2, abc, self.upscale);
+        const v_dx = gradX(tex_v0, tex_v1, tex_v2, s0, s1, s2, abc, self.upscale);
+        const v_dy = gradY(tex_v0, tex_v1, tex_v2, s0, s1, s2, abc, self.upscale);
 
         const r0: i32 = v0.color.r;
         const r1: i32 = v1.color.r;
@@ -967,12 +1000,12 @@ pub const SoftwareRenderer = struct {
         const b1: i32 = v1.color.b;
         const b2: i32 = v2.color.b;
 
-        const r_dx = @divTrunc(((r1 -% r0) *% (v2.y -% v0.y) -% (r2 -% r0) *% (v1.y -% v0.y)) *% fp_one, abc);
-        const r_dy = @divTrunc(((r2 -% r0) *% (v1.x -% v0.x) -% (r1 -% r0) *% (v2.x -% v0.x)) *% fp_one, abc);
-        const g_dx = @divTrunc(((g1 -% g0) *% (v2.y -% v0.y) -% (g2 -% g0) *% (v1.y -% v0.y)) *% fp_one, abc);
-        const g_dy = @divTrunc(((g2 -% g0) *% (v1.x -% v0.x) -% (g1 -% g0) *% (v2.x -% v0.x)) *% fp_one, abc);
-        const b_dx = @divTrunc(((b1 -% b0) *% (v2.y -% v0.y) -% (b2 -% b0) *% (v1.y -% v0.y)) *% fp_one, abc);
-        const b_dy = @divTrunc(((b2 -% b0) *% (v1.x -% v0.x) -% (b1 -% b0) *% (v2.x -% v0.x)) *% fp_one, abc);
+        const r_dx = gradX(r0, r1, r2, s0, s1, s2, abc, self.upscale);
+        const r_dy = gradY(r0, r1, r2, s0, s1, s2, abc, self.upscale);
+        const g_dx = gradX(g0, g1, g2, s0, s1, s2, abc, self.upscale);
+        const g_dy = gradY(g0, g1, g2, s0, s1, s2, abc, self.upscale);
+        const b_dx = gradX(b0, b1, b2, s0, s1, s2, abc, self.upscale);
+        const b_dy = gradY(b0, b1, b2, s0, s1, s2, abc, self.upscale);
 
         var u_row = tex_u0 *% fp_one *% self.upscale +% (x_min -% s0.x) *% u_dx +% (y_min -% s0.y) *% u_dy;
         var v_row = tex_v0 *% fp_one *% self.upscale +% (x_min -% s0.x) *% v_dx +% (y_min -% s0.y) *% v_dy;
