@@ -125,8 +125,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const $fps = document.getElementById('fps');
     const $display = document.getElementById('display');
 
-    const ctx = $display.getContext('2d');
-    let imageData = ctx.createImageData(320, 240);
+    let display = null;
     let emu = null;
     let buttonState = 0;
     let audioNode = null;
@@ -159,7 +158,10 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     async function init(biosData, binData, upscale, pgxp) {
-        emu = await new NuPSX().load();
+        [display, emu] = await Promise.all([
+            WebGLDisplay.create($display),
+            new NuPSX().load(),
+        ]);
 
         if (biosData) {
             const biosPtr = emu.alloc(biosData.length);
@@ -274,54 +276,7 @@ document.addEventListener('DOMContentLoaded', () => {
         emu.runFrame();
         frameCount++;
 
-        const { offsetX, offsetY, width, height, colorDepth, upscale } = emu.getDisplayInfo();
-
-        const is24bit = colorDepth === 1;
-        const outW = is24bit ? width : width * upscale;
-        const outH = is24bit ? height : height * upscale;
-
-        if ($display.width !== outW || $display.height !== outH) {
-            $display.width = outW;
-            $display.height = outH;
-            imageData = ctx.createImageData(outW, outH);
-        }
-
-        const pixels = imageData.data;
-
-        if (is24bit) {
-            const vram = emu.getVRAM();
-            const vram8 = new Uint8Array(emu.memory.buffer, vram.byteOffset, vram.byteLength);
-            for (let row = 0; row < height; row++) {
-                const rowBase = (offsetY + row) * 2048 + offsetX * 2;
-                const outRow = row * width;
-                for (let col = 0; col < width; col++) {
-                    const b = rowBase + col * 3;
-                    const i = (outRow + col) * 4;
-                    pixels[i + 0] = vram8[b + 0];
-                    pixels[i + 1] = vram8[b + 1];
-                    pixels[i + 2] = vram8[b + 2];
-                    pixels[i + 3] = 255;
-                }
-            }
-        } else {
-            const fb = emu.getFramebuffer(upscale);
-            const fbStride = 1024 * upscale;
-            const startX = offsetX * upscale;
-            const startY = offsetY * upscale;
-            for (let row = 0; row < outH; row++) {
-                const fbRow = (startY + row) * fbStride + startX;
-                const outRow = row * outW;
-                for (let col = 0; col < outW; col++) {
-                    const rgb555 = fb[fbRow + col];
-                    const i = (outRow + col) * 4;
-                    pixels[i + 0] = ((rgb555 >>  0) & 0x1f) << 3;
-                    pixels[i + 1] = ((rgb555 >>  5) & 0x1f) << 3;
-                    pixels[i + 2] = ((rgb555 >> 10) & 0x1f) << 3;
-                    pixels[i + 3] = 255;
-                }
-            }
-        }
-        ctx.putImageData(imageData, 0, 0);
+        display.render(emu, emu.getDisplayInfo());
 
         if (now - lastTime >= 1000) {
             $fps.textContent = `FPS: ${frameCount}`;
@@ -336,20 +291,32 @@ document.addEventListener('DOMContentLoaded', () => {
         return new Uint8Array(await file.arrayBuffer());
     }
 
+    const $formError = document.getElementById('formError');
+
     $startBtn.addEventListener('click', async function() {
         const biosData = await readFile($biosFile);
         const binData = await readFile($binFile);
         if (!binData) {
-            alert('Please select a CD-ROM (.bin) file.');
+            if ($formError) {
+                $formError.textContent = 'Please select a CD-ROM (.bin) file.';
+                $formError.hidden = false;
+            }
             return;
         }
 
         const upscale = parseInt($upscale.value, 10) || 1;
         const pgxp = $pgxp.checked;
+        const origText = $startBtn.textContent;
         $startBtn.disabled = true;
-        await init(biosData, binData, upscale, pgxp);
-        $setup.style.display = 'none';
-        $fps.style.display = 'block';
-        document.documentElement.style.overflow = 'hidden';
+        $startBtn.textContent = 'Loading...';
+        try {
+            await init(biosData, binData, upscale, pgxp);
+            $setup.style.display = 'none';
+            $fps.style.display = 'block';
+            document.documentElement.style.overflow = 'hidden';
+        } catch (err) {
+            $startBtn.disabled = false;
+            $startBtn.textContent = origText;
+        }
     });
 });
