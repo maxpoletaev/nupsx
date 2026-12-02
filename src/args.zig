@@ -22,6 +22,7 @@ const help_text = (
     \\  --renderer <name>    Rendering backend: software, threaded, opengl (default: threaded)
     \\  --pgxp               PGXP geometry correction (reduces vertex jitter)
     \\  --no-resume          Start fresh without loading or saving resume state
+    \\  --portable           Keep config, memory card and resume states next to the executable (also enabled by a portable.txt next to it)
     \\  -h, --help           Show this help message
     \\
     \\Controls:
@@ -88,7 +89,21 @@ pub const Args = struct {
         defer args_iter.deinit();
 
         _ = args_iter.next(); // skip binary path
-        return args_iter.next() != null;
+        while (args_iter.next()) |arg| {
+            if (!std.mem.eql(u8, arg, "--portable")) return true;
+        }
+        return false;
+    }
+
+    pub fn hasPortableFlag(allocator: std.mem.Allocator, proc_args: std.process.Args) bool {
+        var args_iter = proc_args.iterateAllocator(allocator) catch @panic("OOM");
+        defer args_iter.deinit();
+
+        _ = args_iter.next(); // skip binary path
+        while (args_iter.next()) |arg| {
+            if (std.mem.eql(u8, arg, "--portable")) return true;
+        }
+        return false;
     }
 
     pub fn parse(allocator: std.mem.Allocator, io: std.Io, proc_args: std.process.Args) Error!@This() {

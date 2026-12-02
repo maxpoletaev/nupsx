@@ -243,7 +243,7 @@ pub fn main(init: std.process.Init) !void {
     const allocator = init.gpa;
     const io = init.io;
 
-    host_paths.init(allocator, io, init.environ_map);
+    host_paths.init(allocator, io, init.environ_map, Args.hasPortableFlag(allocator, init.minimal.args));
     defer host_paths.deinit(io);
 
     var args = getArgs(allocator, io, init.minimal.args);
