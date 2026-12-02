@@ -19,13 +19,13 @@ var context: ?struct {
     root_dir: std.Io.Dir,
 } = null;
 
-pub fn init(allocator: std.mem.Allocator, io: std.Io, environ: *const std.process.Environ.Map) void {
+pub fn init(allocator: std.mem.Allocator, io: std.Io, environ: *const std.process.Environ.Map, portable: bool) void {
     std.debug.assert(context == null);
 
     const home_env = homeDirFromEnv(environ) orelse ".";
     home_path = allocator.dupe(u8, home_env) catch @panic("OOM");
 
-    app_root = join(allocator, home_path, app_dir_name);
+    app_root = (if (portable) portableRoot(allocator, io) else null) orelse join(allocator, home_path, app_dir_name);
     config_path = join(allocator, app_root, config_file_name);
     default_memcard_path = join(allocator, app_root, memcard_file_name);
     resume_dir = join(allocator, app_root, resume_dir_name);
@@ -56,6 +56,13 @@ pub fn deinit(io: std.Io) void {
 
 fn join(allocator: std.mem.Allocator, dir: []const u8, name: []const u8) []const u8 {
     return std.fs.path.join(allocator, &.{ dir, name }) catch @panic("OOM");
+}
+
+fn portableRoot(allocator: std.mem.Allocator, io: std.Io) ?[]const u8 {
+    return std.process.executableDirPathAlloc(io, allocator) catch |err| {
+        log.warn("failed to resolve executable directory: {}, portable mode disabled", .{err});
+        return null;
+    };
 }
 
 fn homeDirFromEnv(environ: *const std.process.Environ.Map) ?[]const u8 {
