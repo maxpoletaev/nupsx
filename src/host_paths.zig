@@ -7,6 +7,7 @@ const app_dir_name = ".nupsx";
 const config_file_name = "nupsx.conf";
 const memcard_file_name = "memcard.mcd";
 const resume_dir_name = "resume";
+const portable_marker_name = "portable.txt";
 
 pub var home_path: []const u8 = undefined;
 pub var app_root: []const u8 = undefined;
@@ -25,7 +26,7 @@ pub fn init(allocator: std.mem.Allocator, io: std.Io, environ: *const std.proces
     const home_env = homeDirFromEnv(environ) orelse ".";
     home_path = allocator.dupe(u8, home_env) catch @panic("OOM");
 
-    app_root = (if (portable) portableRoot(allocator, io) else null) orelse join(allocator, home_path, app_dir_name);
+    app_root = portableRoot(allocator, io, portable) orelse join(allocator, home_path, app_dir_name);
     config_path = join(allocator, app_root, config_file_name);
     default_memcard_path = join(allocator, app_root, memcard_file_name);
     resume_dir = join(allocator, app_root, resume_dir_name);
@@ -58,11 +59,25 @@ fn join(allocator: std.mem.Allocator, dir: []const u8, name: []const u8) []const
     return std.fs.path.join(allocator, &.{ dir, name }) catch @panic("OOM");
 }
 
-fn portableRoot(allocator: std.mem.Allocator, io: std.Io) ?[]const u8 {
-    return std.process.executableDirPathAlloc(io, allocator) catch |err| {
-        log.warn("failed to resolve executable directory: {}, portable mode disabled", .{err});
+fn portableRoot(allocator: std.mem.Allocator, io: std.Io, forced: bool) ?[]const u8 {
+    const exe_dir = std.process.executableDirPathAlloc(io, allocator) catch |err| {
+        if (forced) log.warn("failed to resolve executable directory: {}, portable mode disabled", .{err});
         return null;
     };
+    if (forced or hasPortableMarker(io, exe_dir)) return exe_dir;
+    allocator.free(exe_dir);
+    return null;
+}
+
+fn hasPortableMarker(io: std.Io, dir_path: []const u8) bool {
+    var dir = std.Io.Dir.openDirAbsolute(io, dir_path, .{ .iterate = true }) catch return false;
+    defer dir.close(io);
+
+    var it = dir.iterate();
+    while (it.next(io) catch return false) |entry| {
+        if (entry.kind != .directory and std.ascii.eqlIgnoreCase(entry.name, portable_marker_name)) return true;
+    }
+    return false;
 }
 
 fn homeDirFromEnv(environ: *const std.process.Environ.Map) ?[]const u8 {

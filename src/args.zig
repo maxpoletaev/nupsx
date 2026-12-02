@@ -22,7 +22,7 @@ const help_text = (
     \\  --renderer <name>    Rendering backend: software, threaded, opengl (default: threaded)
     \\  --pgxp               PGXP geometry correction (reduces vertex jitter)
     \\  --no-resume          Start fresh without loading or saving resume state
-    \\  --portable           Keep config, memory card and resume states next to the executable
+    \\  --portable           Keep config, memory card and resume states next to the executable (also enabled by a portable.txt next to it)
     \\  -h, --help           Show this help message
     \\
     \\Controls:
