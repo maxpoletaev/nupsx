@@ -44,9 +44,11 @@ const help_text = (
     \\  External gamepads are supported.
     \\
     \\Hotkeys:
+    \\  Ctrl+O / Cmd+O       Open game
+    \\  Ctrl+P / Cmd+P       Pause / resume
     \\  Ctrl+R / Cmd+R       Reset console
+    \\  Ctrl+Q / Cmd+Q       Quit
     \\  M                    Mute / unmute
-    \\  Esc                  Quit
     \\
 );
 
@@ -74,8 +76,8 @@ pub const Args = struct {
     uncapped: bool = false,
 
     no_shader: bool = false,
-    upscale: u32 = 1,
-    renderer: RendererBackend = .threaded,
+    upscale: ?u32 = null,
+    renderer: ?RendererBackend = null,
     pgxp: bool = false,
     no_resume: bool = false,
 
@@ -106,8 +108,8 @@ pub const Args = struct {
             .breakpoint = 0,
             .uncapped = false,
             .no_shader = false,
-            .upscale = 1,
-            .renderer = .threaded,
+            .upscale = null,
+            .renderer = null,
         };
 
         while (args_iter.next()) |arg| {
@@ -188,11 +190,12 @@ pub const Args = struct {
                     log.err("missing value after --upscale", .{});
                     return Error.InvalidArgument;
                 };
-                args.upscale = std.fmt.parseUnsigned(u32, scale_str, 10) catch 0;
-                if (args.upscale < 1 or args.upscale > consts.max_upscale) {
+                const scale = std.fmt.parseUnsigned(u32, scale_str, 10) catch 0;
+                if (scale < 1 or scale > consts.max_upscale) {
                     log.err("invalid --upscale value: {s} (expected 1-{d})", .{ scale_str, consts.max_upscale });
                     return Error.InvalidArgument;
                 }
+                args.upscale = scale;
             }
 
             if (std.mem.eql(u8, arg, "--renderer")) {

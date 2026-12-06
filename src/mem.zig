@@ -265,6 +265,11 @@ pub const Bus = struct {
         self.initFastMem();
     }
 
+    pub fn setBios(self: *@This(), bios: *BIOS) void {
+        self.dev.bios = bios;
+        self.initFastMem();
+    }
+
     pub fn reset(self: *@This()) void {
         self.irq_mask = 0;
         self.irq_stat = 0;

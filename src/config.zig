@@ -90,6 +90,17 @@ pub const Config = struct {
         self.entries.append(self.allocator, entry) catch @panic("OOM");
     }
 
+    pub fn remove(self: *@This(), key: []const u8) void {
+        for (self.entries.items, 0..) |entry, i| {
+            if (std.mem.eql(u8, entry.key, key)) {
+                self.allocator.free(entry.key);
+                self.allocator.free(entry.value);
+                _ = self.entries.orderedRemove(i);
+                return;
+            }
+        }
+    }
+
     pub fn saveConfig(self: *const @This()) void {
         const file = std.Io.Dir.createFile(.cwd(), self.io, self.path, .{
             .truncate = true,

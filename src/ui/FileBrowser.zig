@@ -4,8 +4,8 @@ const BIOS = @import("../mem.zig").BIOS;
 
 pub const max_path_len = 1024;
 
-const title_color: [4]f32 = .{ 0.3, 0.7, 1.0, 1.0 };
-const preferred_color: [4]f32 = .{ 0.4, 0.9, 0.4, 1.0 };
+const title_color: [4]f32 = .{ 0.35, 0.75, 1.0, 1.0 };
+const preferred_color: [4]f32 = .{ 0.4, 0.9, 0.5, 1.0 };
 
 pub const FileKind = enum {
     bios,
@@ -77,8 +77,8 @@ allocator: std.mem.Allocator,
 io: std.Io,
 
 is_open: bool = false,
-kind: FileKind = .bios,
-target: *PathInput = undefined,
+kind: FileKind = .game,
+picked_path: PathInput = .{},
 
 current_dir: std.ArrayList(u8) = .empty,
 entries: std.ArrayList(Entry) = .empty,
@@ -101,9 +101,8 @@ pub fn deinit(self: *@This()) void {
     self.allocator.destroy(self);
 }
 
-pub fn open(self: *@This(), kind: FileKind, target: *PathInput) void {
+pub fn open(self: *@This(), kind: FileKind) void {
     self.kind = kind;
-    self.target = target;
     self.is_open = true;
     self.resetSearch();
     self.refreshEntries();
@@ -113,27 +112,33 @@ pub fn currentDir(self: *const @This()) []const u8 {
     return self.current_dir.items;
 }
 
-pub fn update(self: *@This(), parent_w: f32, parent_h: f32) bool {
-    if (!self.is_open) return false;
+pub fn update(self: *@This(), parent_w: f32, parent_h: f32) ?[]const u8 {
+    if (!self.is_open) return null;
 
     zgui.openPopup("Select File", .{});
 
-    const modal_w = parent_w - 40;
-    const modal_h = parent_h - 40;
+    const modal_w = @min(parent_w - 60.0, 680.0);
+    const modal_h = @min(parent_h - 60.0, 520.0);
     zgui.setNextWindowSize(.{ .w = modal_w, .h = modal_h, .cond = .always });
-    zgui.setNextWindowPos(.{ .x = 20, .y = 20 });
+    zgui.setNextWindowPos(.{
+        .x = parent_w * 0.5,
+        .y = parent_h * 0.5,
+        .pivot_x = 0.5,
+        .pivot_y = 0.5,
+        .cond = .always,
+    });
 
-    var picked = false;
+    var picked: ?[]const u8 = null;
 
     if (zgui.beginPopupModal("Select File", .{
         .popen = &self.is_open,
-        .flags = .{ .no_resize = true },
+        .flags = .{ .no_resize = true, .no_scrollbar = true, .no_scroll_with_mouse = true },
     })) {
         zgui.textColored(title_color, "{s}", .{self.kind.prompt()});
         zgui.separator();
 
         // up button + current path
-        if (zgui.button("Up [..]", .{ .w = 70, .h = 0 })) {
+        if (zgui.button("Up [..]", .{ .w = 72, .h = 0 })) {
             self.navigateUp();
         }
         zgui.sameLine(.{ .spacing = 10 });
@@ -151,7 +156,8 @@ pub fn update(self: *@This(), parent_w: f32, parent_h: f32) bool {
         zgui.separator();
 
         // file and directory list
-        if (zgui.beginChild("FileList", .{ .w = 0, .h = modal_h - 160 })) {
+        const footer_h = zgui.getFrameHeightWithSpacing() + 8.0;
+        if (zgui.beginChild("FileList", .{ .w = 0, .h = -footer_h })) {
             for (self.filtered.items) |idx| {
                 const entry = self.entries.items[idx];
                 var label_buf: [max_path_len + 16:0]u8 = undefined;
@@ -166,7 +172,8 @@ pub fn update(self: *@This(), parent_w: f32, parent_h: f32) bool {
                         self.navigateInto(entry.name);
                     } else {
                         self.selectFile(entry.name);
-                        picked = true;
+                        picked = self.picked_path.path();
+                        zgui.closeCurrentPopup();
                     }
                     break;
                 }
@@ -267,6 +274,6 @@ fn selectFile(self: *@This(), filename: []const u8) void {
     const full_path = std.fs.path.join(self.allocator, &.{ self.current_dir.items, filename }) catch @panic("OOM");
     defer self.allocator.free(full_path);
 
-    self.target.set(full_path);
+    self.picked_path.set(full_path);
     self.is_open = false;
 }

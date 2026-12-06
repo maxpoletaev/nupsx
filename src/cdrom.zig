@@ -507,6 +507,10 @@ pub const CDROM = struct {
         self.disc = disc;
     }
 
+    pub fn ejectDisc(self: *@This()) void {
+        self.disc = null;
+    }
+
     pub fn saveState(self: *const @This(), w: *state.Writer) void {
         w.write(self.addr);
         w.write(self.stat);

@@ -1,10 +1,10 @@
 const zgui = @import("zgui");
 
-const hint_font_size = 14.0;
+const hint_font_size = 13.0;
 
-const grey_button_color: [4]f32 = .{ 0.30, 0.30, 0.33, 1.0 };
-const grey_button_hovered_color: [4]f32 = .{ 0.38, 0.38, 0.42, 1.0 };
-const grey_button_active_color: [4]f32 = .{ 0.25, 0.25, 0.28, 1.0 };
+const grey_button_color: [4]f32 = .{ 0.24, 0.25, 0.28, 1.0 };
+const grey_button_hovered_color: [4]f32 = .{ 0.32, 0.33, 0.37, 1.0 };
+const grey_button_active_color: [4]f32 = .{ 0.20, 0.21, 0.24, 1.0 };
 
 pub fn hint(comptime txt: []const u8) void {
     zgui.pushFont(null, hint_font_size);

@@ -16,6 +16,12 @@ pub const AudioStream = struct {
         return next_tail == self.head.load(.acquire);
     }
 
+    pub fn clear(self: *@This()) void {
+        self.head.store(0, .release);
+        self.tail.store(0, .release);
+        self.last_sample = .{ 0, 0 };
+    }
+
     pub fn push(self: *@This(), sample: [2]i16) void {
         if (self.isFull()) {
             log.debug("audio buffer overrun", .{});
