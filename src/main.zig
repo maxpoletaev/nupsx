@@ -6,7 +6,7 @@ const Config = @import("config.zig").Config;
 const Session = @import("session.zig").Session;
 const DebugUI = @import("debug_ui/DebugUI.zig");
 const MainWindow = @import("ui/MainWindow.zig").MainWindow;
-const SettingsModal = @import("ui/SettingsModal.zig");
+const Settings = @import("ui/Settings.zig");
 
 const Args = args_mod.Args;
 
@@ -124,7 +124,7 @@ pub fn main(init: std.process.Init) !void {
 
     printBanner(io);
 
-    var settings = SettingsModal.Values.fromConfig(config);
+    var settings = Settings.Values.fromConfig(config);
     settings.applyArgs(args);
 
     const session = try Session.init(allocator, io, settings);

@@ -19,7 +19,7 @@ const SoftwareRenderer = @import("renderer_sw.zig").SoftwareRenderer;
 const ThreadedRenderer = @import("renderer_sw.zig").ThreadedRenderer;
 const GLRenderer = @import("renderer_gl.zig").GLRenderer;
 const VertexCache = @import("pgxp.zig").VertexCache;
-const SettingsModal = @import("ui/SettingsModal.zig");
+const Settings = @import("ui/Settings.zig");
 const MainWindow = @import("ui/MainWindow.zig").MainWindow;
 
 const CPU = @import("cpu.zig").CPU;
@@ -192,7 +192,7 @@ pub const Session = struct {
     current_exe_path: ?[]u8 = null,
     game_running: bool = false,
 
-    pub fn init(allocator: std.mem.Allocator, io: std.Io, settings: SettingsModal.Values) !*@This() {
+    pub fn init(allocator: std.mem.Allocator, io: std.Io, settings: Settings.Values) !*@This() {
         const bios_path = settings.bios.path();
         const bios = loadBios(allocator, io, bios_path) catch |err| blk: {
             if (bios_path.len != 0) {
@@ -463,7 +463,7 @@ pub const Session = struct {
         }
     }
 
-    pub fn applySettings(self: *@This(), values: SettingsModal.Values, win: *MainWindow) void {
+    pub fn applySettings(self: *@This(), values: Settings.Values, win: *MainWindow) void {
         self.auto_resume = values.auto_resume;
 
         if (values.renderer != self.renderer_backend or values.upscale != self.upscale) {

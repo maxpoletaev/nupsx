@@ -12,7 +12,9 @@ const BIOS = @import("../mem.zig").BIOS;
 const Config = @import("../config.zig").Config;
 const host_paths = @import("../host_paths.zig");
 const FileBrowser = @import("FileBrowser.zig");
-const SettingsModal = @import("SettingsModal.zig");
+const Settings = @import("Settings.zig");
+const Controls = @import("Controls.zig");
+const keymap_mod = @import("keymap.zig");
 const widgets = @import("widgets.zig");
 
 const GPU = gpu_mod.GPU;
@@ -228,24 +230,6 @@ const NtscDecoder = struct {
     }
 };
 
-const KeyMapping = struct { glfw.Key, sio0_mod.Button };
-const key_mappings = [_]KeyMapping{
-    .{ glfw.Key.w, .up },
-    .{ glfw.Key.a, .left },
-    .{ glfw.Key.s, .down },
-    .{ glfw.Key.d, .right },
-    .{ glfw.Key.k, .cross },
-    .{ glfw.Key.l, .circle },
-    .{ glfw.Key.j, .square },
-    .{ glfw.Key.i, .triangle },
-    .{ glfw.Key.e, .l1 },
-    .{ glfw.Key.q, .l2 },
-    .{ glfw.Key.u, .r1 },
-    .{ glfw.Key.o, .r2 },
-    .{ glfw.Key.enter, .start },
-    .{ glfw.Key.right_shift, .select },
-};
-
 const GamepadMapping = struct { u8, sio0_mod.Button };
 const gamepad_mappings = [_]GamepadMapping{
     .{ @backingInt(glfw.Gamepad.Button.dpad_up), .up },
@@ -292,7 +276,7 @@ pub const Action = union(enum) {
     close_game,
     reset,
     toggle_mute,
-    apply_settings: SettingsModal.Values,
+    apply_settings: Settings.Values,
 
     pub fn deinit(self: Action, allocator: std.mem.Allocator) void {
         switch (self) {
@@ -346,7 +330,8 @@ pub const MainWindow = struct {
     ntsc_frame: gl.Int,
 
     browser: *FileBrowser,
-    settings: SettingsModal,
+    settings: Settings,
+    controls: Controls,
     recent_games: std.ArrayList([]u8) = .empty,
     pending_actions: std.ArrayList(Action) = .empty,
     hotkey_down: std.enums.EnumArray(Hotkey, bool) = .initFill(false),
@@ -379,7 +364,7 @@ pub const MainWindow = struct {
         allocator: std.mem.Allocator,
         io: std.Io,
         config: *Config,
-        initial_settings: SettingsModal.Values,
+        initial_settings: Settings.Values,
         gpu: *GPU,
         joy: *SIO0,
     ) *@This() {
@@ -492,7 +477,8 @@ pub const MainWindow = struct {
 
         const start_dir = config.get("current_dir") orelse host_paths.home_path;
         const browser = FileBrowser.init(allocator, io, start_dir);
-        const settings = SettingsModal.init(io, config, initial_settings);
+        const settings = Settings.init(io, config, initial_settings);
+        const controls = Controls.init(config);
 
         const self = allocator.create(@This()) catch @panic("OOM");
         self.* = .{
@@ -517,6 +503,7 @@ pub const MainWindow = struct {
             .ntsc_frame = 0,
             .browser = browser,
             .settings = settings,
+            .controls = controls,
             .uncapped = options.uncapped,
         };
 
@@ -570,7 +557,7 @@ pub const MainWindow = struct {
     }
 
     pub fn isModalOpen(self: *const @This()) bool {
-        return self.browser.is_open or self.settings.is_open;
+        return self.browser.is_open or self.settings.is_open or self.controls.is_open;
     }
 
     pub fn isEmulating(self: *const @This()) bool {
@@ -791,10 +778,11 @@ pub const MainWindow = struct {
 
         if (!self.isEmulating() or ui_capturing) return;
 
-        inline for (key_mappings) |mapping| {
-            const key_state = glfw.getKey(self.window, mapping[0]);
+        inline for (keymap_mod.all_bindings) |b| {
+            const key = self.controls.keymap.get(b.button);
+            const key_state = glfw.getKey(self.window, key);
             const pressed = key_state == .press or key_state == .repeat;
-            self.joy.setButtonState(mapping[1], pressed);
+            self.joy.setButtonState(b.button, pressed);
         }
 
         const gamepad_id = 0;
@@ -1040,6 +1028,9 @@ pub const MainWindow = struct {
 
             if (zgui.menuItem("Settings...", .{})) {
                 self.settings.open();
+            }
+            if (zgui.menuItem("Controls...", .{})) {
+                self.controls.open();
             }
 
             zgui.separator();
@@ -1323,6 +1314,8 @@ pub const MainWindow = struct {
         if (self.settings.update(win_w, win_h, self.browser)) {
             self.pushAction(.{ .apply_settings = self.settings.values });
         }
+
+        self.controls.update(self.window, win_w, win_h);
 
         if (!self.settings.is_open and self.browser.is_open) {
             if (self.browser.update(win_w, win_h)) |picked| {
