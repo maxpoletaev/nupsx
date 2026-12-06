@@ -1040,7 +1040,7 @@ pub const MainWindow = struct {
                 self.settings.saveToConfig();
                 self.pushAction(.{ .apply_settings = self.settings.values });
             }
-            if (zgui.menuItem("PGXP Geometry Correction", .{ .selected = self.settings.values.pgxp })) {
+            if (zgui.menuItem("Geometry Correction", .{ .selected = self.settings.values.pgxp })) {
                 self.settings.values.pgxp = !self.settings.values.pgxp;
                 self.settings.saveToConfig();
                 self.pushAction(.{ .apply_settings = self.settings.values });

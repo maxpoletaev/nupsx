@@ -146,6 +146,18 @@ const Track = struct {
     end_sector: u32,
 };
 
+const TrackPosition = struct {
+    track_bcd: u8,
+    index: u8,
+    relative: Position,
+
+    const lead_out: TrackPosition = .{
+        .track_bcd = 0xAA,
+        .index = 1,
+        .relative = Position.fromSectors(0),
+    };
+};
+
 pub const Disc = struct {
     allocator: std.mem.Allocator,
     data: []align(2) const u8,
@@ -183,7 +195,7 @@ pub const Disc = struct {
 
             const file_sector_count: u32 = @intCast(@divExact(stat.size, cdrom_sector_size_cue));
 
-            for (file.tracks) |track| {
+            for (file.tracks, 0..) |track, track_idx| {
                 var index_00: ?cue.IndexNode = null;
                 var index_01: ?cue.IndexNode = null;
 
@@ -200,9 +212,34 @@ pub const Disc = struct {
                     return Error.BadCueSheet;
                 }
 
+                var pregap_sectors: u32 = 0;
+                if (track_idx == 0 and index_00 == null and track.pregap != null) {
+                    pregap_sectors = track.pregap.?.toSectors();
+                }
+
+                const pregap_start = if (pregap_sectors > 0)
+                    absolute_sector
+                else if (index_00) |x|
+                    absolute_sector + x.position.toSectors()
+                else
+                    absolute_sector + index_01.?.position.toSectors();
+
+                absolute_sector += pregap_sectors;
+                total_size += @as(usize, pregap_sectors) * cdrom_sector_size_cue;
+
                 const track_start = absolute_sector + index_01.?.position.toSectors();
-                const pregap_start = if (index_00) |x| absolute_sector + x.position.toSectors() else track_start;
-                const track_end = track_start + file_sector_count;
+                const track_end = if (track_idx + 1 < file.tracks.len) blk: {
+                    const next = file.tracks[track_idx + 1];
+                    var next_start: ?u32 = null;
+                    for (next.indices) |ni| {
+                        if (ni.number == 0) {
+                            next_start = ni.position.toSectors();
+                            break;
+                        }
+                        if (ni.number == 1) next_start = ni.position.toSectors();
+                    }
+                    break :blk absolute_sector + (next_start orelse return Error.BadCueSheet);
+                } else absolute_sector + file_sector_count;
 
                 tracks.append(allocator, Track{
                     .number = track.number,
@@ -234,6 +271,21 @@ pub const Disc = struct {
         var offset: usize = 0;
 
         for (cue_sheet.files) |file| {
+            if (file.tracks.len > 0) {
+                const first = file.tracks[0];
+                var has_idx0 = false;
+                for (first.indices) |ti| {
+                    if (ti.number == 0) has_idx0 = true;
+                }
+                if (!has_idx0) {
+                    if (first.pregap) |pg| {
+                        const pregap_bytes = @as(usize, pg.toSectors()) * cdrom_sector_size_cue;
+                        @memset(disc_data[offset .. offset + pregap_bytes], 0);
+                        offset += pregap_bytes;
+                    }
+                }
+            }
+
             const bin_file = std.Io.Dir.openFile(cue_dir, io, file.filename, .{}) catch |err| {
                 log.err("failed to open binary file {s}: {}", .{ file.filename, err });
                 return Error.FileIoError;
@@ -328,8 +380,7 @@ pub const Disc = struct {
     }
 
     pub fn seek(self: *@This(), sector: u32) void {
-        self.pos = sector * cdrom_sector_size_cue;
-        self.pos -= cdrom_file_offset_bytes_cue;
+        self.pos = sector * cdrom_sector_size_cue -| cdrom_file_offset_bytes_cue;
     }
 
     pub fn readSector(self: *@This(), sector_size: SectorSize) []align(2) const u8 {
@@ -378,9 +429,19 @@ pub const Disc = struct {
         return null;
     }
 
+    fn getTrackPosition(self: *const @This(), sector: u32) ?TrackPosition {
+        const track = self.getTrackBySector(sector) orelse return null;
+        const in_pregap = sector < track.start_sector;
+        const rel_sector = if (in_pregap) track.start_sector - sector - 1 else sector - track.start_sector;
+        return .{
+            .track_bcd = toBCD(track.number),
+            .index = if (in_pregap) 0 else 1,
+            .relative = Position.fromSectors(rel_sector),
+        };
+    }
+
     pub fn isAtValidLocation(self: *const @This()) bool {
-        const pos = self.pos + cdrom_file_offset_bytes_cue;
-        return pos < self.data.len;
+        return self.pos + cdrom_sector_size_cue <= self.data.len;
     }
 
     pub fn currentSector(self: *const @This()) u32 {
@@ -915,23 +976,19 @@ pub const CDROM = struct {
         if (abs_pos.sector % 10 != 0) return;
 
         const disc = self.disc orelse return;
-        const track = disc.getTrackBySector(sector_id) orelse return;
-
-        const in_pregap = sector_id < track.start_sector;
-        const track_index: u8 = if (in_pregap) 0 else 1;
-        const rel_sector = if (sector_id >= track.start_sector) sector_id - track.start_sector else track.start_sector - sector_id;
-        const rel_pos = Position.fromSectors(rel_sector);
+        const track_pos = disc.getTrackPosition(sector_id) orelse return;
 
         self.results.clear();
         self.pushResultByte(self.readStat());
-        self.pushResultByte(toBCD(track.number));
-        self.pushResultByte(toBCD(track_index));
+        self.pushResultByte(track_pos.track_bcd);
+        self.pushResultByte(toBCD(track_pos.index));
 
         if ((abs_pos.sector / 10) % 2 == 0) {
             self.pushResultByte(toBCD(abs_pos.minute));
             self.pushResultByte(toBCD(abs_pos.second));
             self.pushResultByte(toBCD(abs_pos.sector));
         } else {
+            const rel_pos = track_pos.relative;
             self.pushResultByte(toBCD(rel_pos.minute));
             self.pushResultByte(toBCD(rel_pos.second) | 0x80);
             self.pushResultByte(toBCD(rel_pos.sector));
@@ -1270,11 +1327,14 @@ const commands = opaque {
 
                 if (track_id) |id| {
                     const track_num = fromBCD(id);
-                    const track = self.disc.?.getTrackByNumber(track_num) orelse {
-                        std.debug.panic("play: invalid track id {d}", .{track_num});
-                    };
-                    self.seekloc = track.start_sector;
-                    log.debug("play: track_id={d}", .{track_num});
+                    if (track_num != 0) {
+                        const disc = self.disc.?;
+                        const track = disc.getTrackByNumber(track_num) orelse
+                            disc.getTrackBySector(disc.currentSector()) orelse
+                            disc.tracks[0];
+                        self.seekloc = track.start_sector;
+                        log.debug("play: track_id={d}", .{track_num});
+                    }
                 }
 
                 self.beginPlaying();
@@ -1423,7 +1483,7 @@ const commands = opaque {
                 const track_num = fromBCD(self.cmd_params.pop() orelse 0);
                 const track = self.disc.?.getTrackByNumber(track_num) orelse {
                     self.pushError(.invalid_parameter);
-                    self.setInterrupt(3);
+                    self.setInterrupt(5);
                     self.finishCommand();
                     return;
                 };
@@ -1464,18 +1524,14 @@ const commands = opaque {
                 };
 
                 const sector = disc.currentSector();
-                const track = disc.getTrackBySector(sector).?;
-                const in_pregap = sector < track.start_sector;
-                const track_index: u8 = if (in_pregap) 0 else 1;
-                const rel_sector = if (sector >= track.start_sector) sector - track.start_sector else track.start_sector - sector;
-
-                const rel_pos = Position.fromSectors(rel_sector);
                 const abs_pos = Position.fromSectors(sector);
+                const track_pos = disc.getTrackPosition(sector) orelse TrackPosition.lead_out;
+                const rel_pos = track_pos.relative;
 
-                log.debug("getLocP: track={d} index={d} sector={d}", .{ track.number, track_index, sector });
+                log.debug("getLocP: track={x:0>2} index={d} sector={d}", .{ track_pos.track_bcd, track_pos.index, sector });
 
-                self.pushResultByte(toBCD(track.number));
-                self.pushResultByte(toBCD(track_index));
+                self.pushResultByte(track_pos.track_bcd);
+                self.pushResultByte(toBCD(track_pos.index));
                 self.pushResultByte(toBCD(rel_pos.minute));
                 self.pushResultByte(toBCD(rel_pos.second));
                 self.pushResultByte(toBCD(rel_pos.sector));

@@ -186,7 +186,7 @@ pub fn update(self: *@This(), parent_w: f32, parent_h: f32, browser: *FileBrowse
                 }
 
                 {
-                    _ = zgui.checkbox("PGXP Geometry Correction", .{ .v = &self.draft.pgxp });
+                    _ = zgui.checkbox("Geometry Correction (PGXP)", .{ .v = &self.draft.pgxp });
                     widgets.hint("Reduces polygon jitter (works best with upscaling)");
                     zgui.dummy(.{ .w = 0, .h = section_spacing });
                 }

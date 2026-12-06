@@ -59,6 +59,7 @@ pub const IndexNode = struct {
 pub const TrackNode = struct {
     number: u8,
     mode: TrackMode,
+    pregap: ?Position = null,
     indices: []IndexNode,
 };
 
@@ -88,7 +89,8 @@ pub fn parse(allocator: std.mem.Allocator, content: []const u8, diag: ?*Diagnost
             .file => try parser.handleFile(),
             .track => try parser.handleTrack(),
             .index => try parser.handleIndex(),
-            .rem, .pregap, .flags, .postgap => parser.skipLine(),
+            .pregap => try parser.handlePregap(),
+            .rem, .flags, .postgap => parser.skipLine(),
             else => {},
         }
     }
@@ -152,6 +154,7 @@ const Parser = struct {
         file_type: ?FileType = null,
         track_number: ?u8 = null,
         track_mode: ?TrackMode = null,
+        pregap: ?Position = null,
     } = .{},
 
     fn deinit(self: *@This()) void {
@@ -412,16 +415,34 @@ const Parser = struct {
         self.skipLine();
     }
 
+    fn handlePregap(self: *@This()) Error!void {
+        if (self.tmp.track_number == null) {
+            self.setError("PREGAP found before TRACK", .{});
+            return Error.InvalidFormat;
+        }
+
+        const pos = try self.parsePosition();
+        log.debug(
+            "found PREGAP: {d:0>2}:{d:0>2}:{d:0>2}",
+            .{ pos.minute, pos.second, pos.frame },
+        );
+        self.tmp.pregap = pos;
+
+        self.skipLine();
+    }
+
     fn finalizeTrack(self: *@This()) void {
         if (self.tmp.track_number) |track_num| {
             const track = TrackNode{
                 .number = track_num,
                 .mode = self.tmp.track_mode.?,
+                .pregap = self.tmp.pregap,
                 .indices = self.indices.toOwnedSlice(self.allocator) catch @panic("OOM"),
             };
             self.tracks.append(self.allocator, track) catch @panic("OOM");
             self.tmp.track_number = null;
             self.tmp.track_mode = null;
+            self.tmp.pregap = null;
         }
     }
 
@@ -481,6 +502,7 @@ test "parseValid" {
     const track1 = sheet.files[0].tracks[0];
     try std.testing.expectEqual(@as(u8, 1), track1.number);
     try std.testing.expectEqual(TrackMode.mode1_2352, track1.mode);
+    try std.testing.expectEqual(@as(?Position, null), track1.pregap);
     try std.testing.expectEqual(@as(usize, 2), track1.indices.len);
     try std.testing.expectEqual(@as(u8, 0), track1.indices[0].number);
     try std.testing.expectEqual(@as(u8, 1), track1.indices[1].number);
@@ -491,6 +513,7 @@ test "parseValid" {
     const track2 = sheet.files[0].tracks[1];
     try std.testing.expectEqual(@as(u8, 2), track2.number);
     try std.testing.expectEqual(TrackMode.mode2_2352, track2.mode);
+    try std.testing.expectEqual(@as(?Position, .{ .minute = 0, .second = 2, .frame = 0 }), track2.pregap);
     try std.testing.expectEqual(@as(usize, 1), track2.indices.len);
     try std.testing.expectEqual(@as(u8, 5), track2.indices[0].position.minute);
     try std.testing.expectEqual(@as(u8, 30), track2.indices[0].position.second);
