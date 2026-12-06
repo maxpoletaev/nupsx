@@ -110,6 +110,7 @@ Options:
   --uncapped           Run the emulator without frame rate limiting
   --no-shader          Disable the CRT/NTSC shader
   --upscale <n>        Internal resolution scale, 1-4 (default: 1)
+  --portable           Keep config, memory card and resume states next to the executable (also enabled by a portable.txt next to it)
   -h, --help           Show this help message
 ```
 
