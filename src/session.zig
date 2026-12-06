@@ -217,10 +217,11 @@ pub const Session = struct {
         const vram = allocator.alignedAlloc(u16, .@"16", consts.vram_size) catch @panic("OOM");
         const renderer = createRenderer(allocator, io, settings.renderer, settings.upscale, vram[0..consts.vram_size]);
 
-        const pgxp_cache: ?*VertexCache = if (settings.pgxp) blk: {
+        var pgxp_cache: ?*VertexCache = null;
+        if (settings.pgxp) {
             std.log.info("pgxp geometry correction is enabled", .{});
-            break :blk VertexCache.init(allocator);
-        } else null;
+            pgxp_cache = VertexCache.init(allocator);
+        }
 
         const gpu = GPU.init(allocator, bus, vram[0..consts.vram_size], renderer, pgxp_cache);
         const cpu = CPU.init(allocator, bus, pgxp_cache);
@@ -323,12 +324,12 @@ pub const Session = struct {
             try loadExe(self.allocator, self.io, exe_path, self.bus);
         }
 
-        const game_path: ?[]const u8 = if (cd_image_path.len != 0)
-            cd_image_path
-        else if (exe_path.len != 0)
-            exe_path
-        else
-            null;
+        var game_path: ?[]const u8 = null;
+        if (cd_image_path.len != 0) {
+            game_path = cd_image_path;
+        } else if (exe_path.len != 0) {
+            game_path = exe_path;
+        }
 
         if (game_path) |gp| {
             self.setCurrentPaths(gp, if (exe_path.len != 0) exe_path else null);

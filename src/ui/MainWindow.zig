@@ -367,12 +367,12 @@ pub const MainWindow = struct {
     var active_instance: ?*@This() = null;
 
     const vertices = [_]f32{ // [x, y, u, v]
-        -1.0, 1.0,  0.0, 0.0, // top left
+        -1.0, 1.0, 0.0, 0.0, // top left
         -1.0, -1.0, 0.0, 1.0, // bottom left
-        1.0,  -1.0, 1.0, 1.0, // bottom right
-        -1.0, 1.0,  0.0, 0.0, // top left
-        1.0,  -1.0, 1.0, 1.0, // bottom right
-        1.0,  1.0,  1.0, 0.0, // top right
+        1.0, -1.0, 1.0, 1.0, // bottom right
+        -1.0, 1.0, 0.0, 0.0, // top left
+        1.0, -1.0, 1.0, 1.0, // bottom right
+        1.0, 1.0, 1.0, 0.0, // top right
     };
 
     pub fn init(
@@ -611,6 +611,7 @@ pub const MainWindow = struct {
 
     pub fn setUncapped(self: *@This(), uncapped: bool) void {
         self.uncapped = uncapped;
+        self.next_frame_time = glfw.getTime();
     }
 
     pub fn setMuted(self: *@This(), muted: bool) void {
@@ -747,7 +748,11 @@ pub const MainWindow = struct {
         self.renderFrame(glfw.getTime(), true);
 
         const after = glfw.getTime();
-        self.next_frame_time = @max(self.next_frame_time + self.gpu.targetFrameTime(), after);
+        if (self.uncapped) {
+            self.next_frame_time = after;
+        } else {
+            self.next_frame_time = @max(self.next_frame_time + self.gpu.targetFrameTime(), after);
+        }
     }
 
     pub fn updateIdle(self: *@This()) void {
@@ -1053,7 +1058,7 @@ pub const MainWindow = struct {
                 self.pushAction(.toggle_mute);
             }
             if (zgui.menuItem("Uncapped Speed", .{ .selected = self.uncapped })) {
-                self.uncapped = !self.uncapped;
+                self.setUncapped(!self.uncapped);
             }
             if (zgui.menuItem("Auto-Save & Resume", .{ .selected = self.settings.values.auto_resume })) {
                 self.settings.values.auto_resume = !self.settings.values.auto_resume;
@@ -1181,10 +1186,13 @@ pub const MainWindow = struct {
             const row_h: f32 = 46.0;
             const spacing_y = zgui.getStyle().item_spacing[1];
             const n = self.recent_games.items.len;
-            const desired_h: f32 = if (n == 0)
-                72.0
-            else
-                pad_y * 2.0 + @as(f32, @floatFromInt(n)) * row_h + @as(f32, @floatFromInt(n - 1)) * spacing_y + 2.0;
+            var desired_h: f32 = 72.0;
+            if (n > 0) {
+                desired_h = pad_y * 2.0 +
+                    @as(f32, @floatFromInt(n)) * row_h +
+                    @as(f32, @floatFromInt(n - 1)) * spacing_y +
+                    2.0;
+            }
             const max_h = @max(72.0, panel_h - zgui.getCursorPosY() - 28.0);
             const list_h = @min(desired_h, max_h);
 
