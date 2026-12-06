@@ -215,6 +215,7 @@ pub fn update(self: *@This(), parent_w: f32, parent_h: f32, browser: *FileBrowse
                         browser.open(.bios);
                     }
                     widgets.hint("Select a 512 KB PS1 BIOS dump (leave empty to use bundled OpenBIOS)");
+                    widgets.hint("NOTE: Changing BIOS will break existing saved states");
                     zgui.dummy(.{ .w = 0, .h = section_spacing });
                 }
 
