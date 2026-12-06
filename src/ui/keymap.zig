@@ -90,20 +90,38 @@ pub fn pollPressedKey(window: *glfw.Window) ?glfw.Key {
 
 pub fn formatKeyName(key: glfw.Key, buf: []u8) [:0]const u8 {
     const raw = @tagName(key);
-    const len = @min(raw.len, buf.len - 1);
+    var src = raw;
+    var out_len: usize = 0;
+
+    if (std.mem.startsWith(u8, src, "left_")) {
+        const prefix = "L-";
+        @memcpy(buf[0..prefix.len], prefix);
+        out_len = prefix.len;
+        src = src[5..];
+    } else if (std.mem.startsWith(u8, src, "right_")) {
+        const prefix = "R-";
+        @memcpy(buf[0..prefix.len], prefix);
+        out_len = prefix.len;
+        src = src[6..];
+    }
+
+    if (std.mem.eql(u8, src, "control")) src = "ctrl";
+
+    const max_copy = @min(src.len, buf.len - 1 - out_len);
     var new_word = true;
-    for (0..len) |i| {
-        const c = raw[i];
+    for (0..max_copy) |i| {
+        const c = src[i];
         if (c == '_') {
-            buf[i] = ' ';
+            buf[out_len + i] = ' ';
             new_word = true;
         } else if (new_word) {
-            buf[i] = std.ascii.toUpper(c);
+            buf[out_len + i] = std.ascii.toUpper(c);
             new_word = false;
         } else {
-            buf[i] = c;
+            buf[out_len + i] = c;
         }
     }
-    buf[len] = 0;
-    return buf[0..len :0];
+    const total = out_len + max_copy;
+    buf[total] = 0;
+    return buf[0..total :0];
 }
