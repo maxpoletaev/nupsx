@@ -15,6 +15,9 @@ const upscale_combo_width = 150.0;
 const renderer_combo_width = 130.0;
 const browse_button_width = 80.0;
 const browse_button_spacing = 8.0;
+const modal_width = 700.0;
+const modal_height = 480.0;
+const modal_margin = 60.0;
 const window_padding = 20.0;
 const section_spacing = 10.0;
 const button_width = 100.0;
@@ -113,22 +116,30 @@ pub fn update(self: *@This(), parent_w: f32, parent_h: f32, browser: *FileBrowse
     if (!self.is_open) return false;
     zgui.openPopup("Settings", .{});
 
-    zgui.setNextWindowSize(.{ .w = parent_w, .h = parent_h, .cond = .always });
-    zgui.setNextWindowPos(.{ .x = 0, .y = 0, .cond = .always });
+    zgui.setNextWindowSize(.{
+        .w = @min(modal_width, parent_w - modal_margin),
+        .h = @min(modal_height, parent_h - modal_margin),
+        .cond = .always,
+    });
+    zgui.setNextWindowPos(.{
+        .x = parent_w * 0.5,
+        .y = parent_h * 0.5,
+        .pivot_x = 0.5,
+        .pivot_y = 0.5,
+        .cond = .always,
+    });
 
-    zgui.pushStyleVar1f(.{ .idx = .window_rounding, .v = 0.0 });
     zgui.pushStyleVar2f(.{ .idx = .window_padding, .v = .{ window_padding, window_padding } });
     const visible = zgui.beginPopupModal("Settings", .{
         .popen = &self.is_open,
         .flags = .{
             .no_resize = true,
-            .no_move = true,
             .no_collapse = true,
             .no_scrollbar = true,
             .no_scroll_with_mouse = true,
         },
     });
-    zgui.popStyleVar(.{ .count = 2 });
+    zgui.popStyleVar(.{ .count = 1 });
     if (!visible) return false;
     defer zgui.endPopup();
 
