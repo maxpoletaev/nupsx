@@ -1230,6 +1230,7 @@ pub const MainWindow = struct {
                         dl.pushClipRect(.{
                             .pmin = .{ row_pos[0] + 10.0, row_pos[1] },
                             .pmax = .{ row_pos[0] + row_w - 10.0, row_pos[1] + row_h },
+                            .intersect_with_current = true,
                         });
                         dl.addTextUnformatted(.{ row_pos[0] + 10.0, row_pos[1] + 6.0 }, rgba(title_color, 1.0), name);
 
