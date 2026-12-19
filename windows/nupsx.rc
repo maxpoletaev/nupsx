@@ -1,0 +1,47 @@
+#ifndef VER_MAJOR
+#define VER_MAJOR 0
+#endif
+#ifndef VER_MINOR
+#define VER_MINOR 2
+#endif
+#ifndef VER_PATCH
+#define VER_PATCH 0
+#endif
+#ifndef VER_STR
+#define VER_STR "0.2.0"
+#endif
+
+// Named GLFW_ICON so both Windows Explorer (first icon resource) and GLFW's
+// default window/taskbar icon loader pick it up.
+GLFW_ICON ICON "nupsx.ico"
+
+// CREATEPROCESS_MANIFEST_RESOURCE_ID (1), RT_MANIFEST (24)
+1 24 "nupsx.manifest"
+
+1 VERSIONINFO
+FILEVERSION     VER_MAJOR,VER_MINOR,VER_PATCH,0
+PRODUCTVERSION  VER_MAJOR,VER_MINOR,VER_PATCH,0
+FILEFLAGSMASK   0x3fL
+FILEFLAGS       0x0L
+FILEOS          0x40004L
+FILETYPE        0x1L
+FILESUBTYPE     0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName",      "Max Poletaev"
+            VALUE "FileDescription",  "nuPSX PlayStation 1 Emulator"
+            VALUE "FileVersion",      VER_STR
+            VALUE "InternalName",     "nupsx"
+            VALUE "OriginalFilename", "nupsx.exe"
+            VALUE "ProductName",      "nuPSX"
+            VALUE "ProductVersion",   VER_STR
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

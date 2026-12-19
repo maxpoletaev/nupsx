@@ -1,4 +1,5 @@
 const std = @import("std");
+const manifest = @import("build.zig.zon");
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
@@ -19,7 +20,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .omit_frame_pointer = false,
         .error_tracing = true,
-        .strip = false,
+        .strip = optimize != .debug,
     });
     nupsx_mod.addOptions("build_options", options);
     nupsx_mod.addAnonymousImport("openbios.bin", .{ .root_source_file = b.path("bios/openbios.bin") });
@@ -37,6 +38,19 @@ pub fn build(b: *std.Build) void {
     });
     switch (target.result.os.tag) {
         .windows => {
+            if (optimize != .debug) {
+                nupsx_exe.subsystem = .windows;
+            }
+            const version = std.SemanticVersion.parse(manifest.version) catch unreachable;
+            nupsx_mod.addWin32ResourceFile(.{
+                .file = b.path("windows/nupsx.rc"),
+                .flags = &.{
+                    b.fmt("/DVER_MAJOR={d}", .{version.major}),
+                    b.fmt("/DVER_MINOR={d}", .{version.minor}),
+                    b.fmt("/DVER_PATCH={d}", .{version.patch}),
+                    b.fmt("/DVER_STR=\"{s}\"", .{manifest.version}),
+                },
+            });
             if (target.result.cpu.arch.isX86()) {
                 if (target.result.abi.isGnu() or target.result.abi.isMusl()) {
                     if (b.lazyDependency("system_sdk", .{})) |system_sdk| {

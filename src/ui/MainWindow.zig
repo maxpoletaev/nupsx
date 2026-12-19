@@ -386,6 +386,7 @@ pub const MainWindow = struct {
         gpu.renderer.initBackend();
 
         zgui.init(allocator);
+        zgui.io.setIniFilename(null);
         zgui.backend.init(window);
 
         const style = zgui.getStyle();

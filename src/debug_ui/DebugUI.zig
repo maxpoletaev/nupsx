@@ -4,6 +4,7 @@ const glfw = @import("zglfw");
 const zopengl = @import("zopengl");
 
 const imgui_fix = @import("../imgui_fix.zig");
+const host_paths = @import("../host_paths.zig");
 const assets = @import("../assets/embed.zig");
 const mem = @import("../mem.zig");
 const sio0_mod = @import("../sio0.zig");
@@ -68,6 +69,7 @@ pub fn init(allocator: std.mem.Allocator, cpu: *CPU, bus: *Bus) *@This() {
     bus.dev.gpu.renderer.initBackend();
 
     zgui.init(allocator);
+    zgui.io.setIniFilename(host_paths.imgui_ini_path.ptr);
     zgui.backend.init(window);
 
     const style = zgui.getStyle();
